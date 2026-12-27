@@ -1,126 +1,103 @@
-﻿using System;
+﻿using SpiceSharp.Simulations.Base;
+using System;
 using System.Numerics;
 
-namespace SpiceSharp.Simulations
+namespace SpiceSharp.Simulations;
+
+/// <summary>
+/// A class that exports complex voltages.
+/// </summary>
+/// <seealso cref="Export{T}" />
+public class ComplexVoltageExport : Export<Complex>
 {
     /// <summary>
-    /// This class can export complex voltages.
+    /// Gets the positive node.
     /// </summary>
-    /// <seealso cref="Export{T}" />
-    public class ComplexVoltageExport : Export<Complex>
+    public Reference Positive { get; }
+
+    /// <summary>
+    /// Gets the reference node.
+    /// </summary>
+    public Reference Reference { get; }
+
+    /// <summary>
+    /// Gets the amplitude in decibels (dB).
+    /// </summary>
+    public Complex Decibels
     {
-        /// <summary>
-        /// Gets the identifier of the positive node.
-        /// </summary>
-        public string PosNode { get; }
-
-        /// <summary>
-        /// Gets the index of the positive node variable.
-        /// </summary>
-        public int PosIndex { get; private set; }
-
-        /// <summary>
-        /// Gets the identifier of the negative node.
-        /// </summary>
-        public string NegNode { get; }
-
-        /// <summary>
-        /// Gets the index of the negative node variable.
-        /// </summary>
-        public int NegIndex { get; private set; }
-
-        /// <summary>
-        /// Gets the amplitude in decibels (dB).
-        /// </summary>
-        public double Decibels
+        get
         {
-            get
-            {
-                var result = Value;
-                return 10.0 * Math.Log10(result.Real * result.Real + result.Imaginary * result.Imaginary);
-            }
+            var result = Value;
+            return 10.0 * Math.Log10(result.Real * result.Real + result.Imaginary * result.Imaginary);
         }
+    }
 
-        /// <summary>
-        /// Gets the phase in radians.
-        /// </summary>
-        public double Phase
+    /// <summary>
+    /// Gets the phase in radians.
+    /// </summary>
+    public Complex Phase
+    {
+        get
         {
-            get
-            {
-                var result = Value;
-                return Math.Atan2(result.Imaginary, result.Real);
-            }
+            var result = Value;
+            return Math.Atan2(result.Imaginary, result.Real);
         }
+    }
 
-        /// <summary>
-        /// Check if the simulation is a <see cref="FrequencySimulation" />.
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        /// <returns></returns>
-        protected override bool IsValidSimulation(Simulation simulation) => simulation is FrequencySimulation;
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ComplexVoltageExport"/> class.
+    /// </summary>
+    /// <param name="simulation">The simulation.</param>
+    /// <param name="posNode">The positive node (can be a string or a string array for a path).</param>
+    /// <param name="refNode">The reference/negative node (can be a string or a string array for a path).</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="simulation"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="posNode"/> and <paramref name="refNode"/> are both empty.</exception>
+    public ComplexVoltageExport(IFrequencySimulation simulation, Reference posNode, Reference refNode = default)
+        : base(simulation)
+    {
+        if (posNode.Length == 0 && refNode.Length == 0)
+            throw new ArgumentException(Properties.Resources.References_IsEmptyReference);
+        Positive = posNode;
+        Reference = refNode;
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="ComplexVoltageExport"/> class.
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        /// <param name="posNode">The node identifier.</param>
-        public ComplexVoltageExport(FrequencySimulation simulation, string posNode)
-            : base(simulation)
+    /// <inheritdoc />
+    protected override Func<Complex> BuildExtractor(ISimulation simulation)
+    {
+        if (simulation is null)
+            return null;
+
+        // Find the positive node variable
+        if (Positive.Length > 0 && Reference.Length > 0)
         {
-            PosNode = posNode.ThrowIfNull(nameof(posNode));
-            PosIndex = -1;
-            NegNode = null;
-            NegIndex = -1;
+            if (Positive.TryGetVariable<Complex, IComplexSimulationState>(simulation, out var posVariable) &&
+                Reference.TryGetVariable<Complex, IComplexSimulationState>(simulation, out var negVariable))
+                return () => posVariable.Value - negVariable.Value;
         }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="ComplexVoltageExport"/> class.
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        /// <param name="posNode">The positive node identifier.</param>
-        /// <param name="negNode">The negative node identifier.</param>
-        public ComplexVoltageExport(FrequencySimulation simulation, string posNode, string negNode)
-            : base(simulation)
+        else if (Positive.Length > 0)
         {
-            PosNode = posNode.ThrowIfNull(nameof(posNode));
-            PosIndex = -1;
-            NegNode = negNode;
-            NegIndex = -1;
+            if (Positive.TryGetVariable<Complex, IComplexSimulationState>(simulation, out var posVariable))
+                return () => posVariable.Value;
         }
-
-        /// <summary>
-        /// Initializes the export.
-        /// </summary>
-        /// <param name="sender">The object (simulation) sending the event.</param>
-        /// <param name="e">The <see cref="EventArgs" /> instance containing the event data.</param>
-        protected override void Initialize(object sender, EventArgs e)
+        else
         {
-            // Create our extractor!
-            var state = ((FrequencySimulation) Simulation).ComplexState.ThrowIfNull("complex state");
-            if (Simulation.Variables.TryGetNode(PosNode, out var posNode))
-            {
-                PosIndex = posNode.Index;
-                if (NegNode == null)
-                    Extractor = () => state.Solution[PosIndex];
-                else if (Simulation.Variables.TryGetNode(NegNode, out var negNode))
-                {
-                    NegIndex = negNode.Index;
-                    Extractor = () => state.Solution[PosIndex] - state.Solution[NegIndex];
-                }
-            }
+            if (Reference.TryGetVariable<Complex, IComplexSimulationState>(simulation, out var negVariable))
+                return () => -negVariable.Value;
         }
+        return null;
+    }
 
-        /// <summary>
-        /// Finalizes the export.
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
-        protected override void Finalize(object sender, EventArgs e)
-        {
-            base.Finalize(sender, e);
-            PosIndex = -1;
-            NegIndex = -1;
-        }
+    /// <summary>
+    /// Converts the export to a string.
+    /// </summary>
+    /// <returns>The string.</returns>
+    public override string ToString()
+    {
+        if (Positive.Length > 0 && Reference.Length > 0)
+            return "V({0},{1})".FormatString(Positive, Reference);
+        else if (Positive.Length > 0)
+            return "V({0})".FormatString(Positive);
+        else
+            return "V(0,{0})".FormatString(Reference);
     }
 }

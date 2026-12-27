@@ -1,57 +1,39 @@
-﻿using SpiceSharp.Simulations;
+﻿using SpiceSharp.Components.CommonBehaviors;
+using SpiceSharp.Simulations;
+using System.Numerics;
 
-namespace SpiceSharp.Components.NoiseSources
+namespace SpiceSharp.Components.NoiseSources;
+
+/// <summary>
+/// A noise source that can be described by Johnson noise (thermal noise) models.
+/// </summary>
+/// <seealso cref="NoiseSource"/>
+public class NoiseThermal : NoiseSource
 {
+    private readonly OnePort<Complex> _variables;
+
     /// <summary>
-    /// Thermal noise generator
+    /// Initializes a new instance of the <see cref="NoiseThermal" /> class.
     /// </summary>
-    public class NoiseThermal : NoiseGenerator
+    /// <param name="name">Name of the noise source.</param>
+    /// <param name="pos">The positive node.</param>
+    /// <param name="neg">The negative node.</param>
+    public NoiseThermal(string name, IVariable<Complex> pos, IVariable<Complex> neg)
+        : base(name)
     {
-        /// <summary>
-        /// The second node of the noise source.
-        /// </summary>
-        public int Node2 { get; }
+        _variables = new OnePort<Complex>(pos, neg);
+    }
 
-        /// <summary>
-        /// Gets or sets the gain of the thermal noise
-        /// The noise is 4 * k * T * G
-        /// </summary>
-        public double Conductance { get; set; }
-
-        /// <summary>
-        /// Creates a new instance of the <see cref="NoiseThermal"/> class.
-        /// </summary>
-        /// <param name="name">Name of the noise source</param>
-        /// <param name="node1">Node 1</param>
-        /// <param name="node2">Node 2</param>
-        public NoiseThermal(string name, int node1, int node2) : base(name, node1, node2)
-        {
-            Node2 = node2;
-        }
-
-        /// <summary>
-        /// Set the parameters for the thermal noise
-        /// </summary>
-        /// <param name="coefficients">Values</param>
-        public override void SetCoefficients(params double[] coefficients)
-        {
-            coefficients.ThrowIfNot(nameof(coefficients), 1);
-            Conductance = coefficients[0];
-        }
-
-        /// <summary>
-        /// Calculate the noise quantity
-        /// </summary>
-        /// <param name="simulation">Noise simulation</param>
-        /// <returns></returns>
-        protected override double CalculateNoise(Noise simulation)
-        {
-            simulation.ThrowIfNull(nameof(simulation));
-
-            var state = simulation.ComplexState;
-            var val = state.Solution[Nodes[0]] - state.Solution[Nodes[1]];
-            var gain = val.Real * val.Real + val.Imaginary * val.Imaginary;
-            return 4.0 * Constants.Boltzmann * simulation.RealState.Temperature * Conductance * gain;
-        }
+    /// <summary>
+    /// Computes the Johnson or thermal noise output density.
+    /// This is 4 * k * T * G.
+    /// </summary>
+    /// <param name="conductance">The conductance.</param>
+    /// <param name="temperature">The temperature.</param>
+    public void Compute(double conductance, double temperature)
+    {
+        var val = _variables.Positive.Value - _variables.Negative.Value;
+        double gain = val.Real * val.Real + val.Imaginary * val.Imaginary;
+        OutputNoiseDensity = 4.0 * Constants.Boltzmann * temperature * conductance * gain;
     }
 }

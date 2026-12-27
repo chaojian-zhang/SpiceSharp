@@ -1,106 +1,78 @@
-﻿using System;
+﻿using SpiceSharp.Simulations.Base;
+using System;
 
-namespace SpiceSharp.Simulations
+namespace SpiceSharp.Simulations;
+
+/// <summary>
+/// This class can export real voltages.
+/// </summary>
+/// <seealso cref="Export{T}" />
+public class RealVoltageExport : Export<double>
 {
     /// <summary>
-    /// This class can export real voltages.
+    /// Gets the positive node.
     /// </summary>
-    /// <seealso cref="Export{T}" />
-    public class RealVoltageExport : Export<double>
+    public Reference Positive { get; }
+
+    /// <summary>
+    /// Gets the reference node.
+    /// </summary>
+    public Reference Reference { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RealVoltageExport"/> class.
+    /// </summary>
+    /// <param name="simulation">The simulation.</param>
+    /// <param name="posNode">The positive node (can be a string or a string array for a path).</param>
+    /// <param name="refNode">The reference/negative node (can be a string or a string array for a path).</param>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="posNode"/> and <paramref name="refNode"/> are both empty.</exception>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="simulation"/> is <c>null</c>.</exception>
+    public RealVoltageExport(IBiasingSimulation simulation, Reference posNode, Reference refNode = default)
+        : base(simulation)
     {
-        /// <summary>
-        /// Gets the identifier of the positive node.
-        /// </summary>
-        public string PosNode { get; }
+        if (posNode.Length == 0 && refNode.Length == 0)
+            throw new ArgumentException(Properties.Resources.References_IsEmptyReference);
+        Positive = posNode;
+        Reference = refNode;
+    }
 
-        /// <summary>
-        /// Gets the index of the positive node variable.
-        /// </summary>
-        public int PosIndex { get; private set; }
+    /// <inheritdoc />
+    protected override Func<double> BuildExtractor(ISimulation simulation)
+    {
+        if (simulation is null)
+            return null;
 
-        /// <summary>
-        /// Gets the identifier of the negative node.
-        /// </summary>
-        public string NegNode { get; }
-
-        /// <summary>
-        /// gets the index of the negative node variable.
-        /// </summary>
-        public int NegIndex { get; private set; }
-
-        /// <summary>
-        /// Check if the simulation is a <see cref="BaseSimulation"/>.
-        /// </summary>
-        /// <param name="simulation"></param>
-        /// <returns></returns>
-        protected override bool IsValidSimulation(Simulation simulation) => simulation is BaseSimulation;
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="RealVoltageExport"/> class.
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        /// <param name="posNode">The node identifier.</param>
-        public RealVoltageExport(BaseSimulation simulation, string posNode)
-            : base(simulation)
+        // Find the positive node variable
+        if (Positive.Length > 0 && Reference.Length > 0)
         {
-            PosNode = posNode.ThrowIfNull(nameof(posNode));
-            PosIndex = -1;
-            NegNode = null;
-            NegIndex = -1;
+            if (Positive.TryGetVariable<double, IBiasingSimulationState>(simulation, out var posVariable) &&
+                Reference.TryGetVariable<double, IBiasingSimulationState>(simulation, out var negVariable))
+                return () => posVariable.Value - negVariable.Value;
         }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="RealVoltageExport"/> class.
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        /// <param name="posNode">The positive node identifier.</param>
-        /// <param name="negNode">The negative node identifier.</param>
-        public RealVoltageExport(BaseSimulation simulation, string posNode, string negNode)
-            : base(simulation)
+        else if (Positive.Length > 0)
         {
-            PosNode = posNode.ThrowIfNull(nameof(posNode));
-            PosIndex = -1;
-            NegNode = negNode;
-            NegIndex = -1;
+            if (Positive.TryGetVariable<double, IBiasingSimulationState>(simulation, out var posVariable))
+                return () => posVariable.Value;
         }
-
-        /// <summary>
-        /// Initializes the export.
-        /// </summary>
-        /// <param name="sender">The object (simulation) sending the event.</param>
-        /// <param name="e">The <see cref="EventArgs" /> instance containing the event data.</param>
-        protected override void Initialize(object sender, EventArgs e)
+        else
         {
-            // Create our extractor!
-            var state = ((BaseSimulation) Simulation).RealState.ThrowIfNull("real state");
-            if (Simulation.Variables.TryGetNode(PosNode, out var posNode))
-            {
-                var posNodeIndex = posNode.Index;
-                PosIndex = posNodeIndex;
-                if (NegNode == null)
-                {
-                    Extractor = () => state.Solution[posNodeIndex];
-                    NegIndex = 0;
-                }
-                else if (Simulation.Variables.TryGetNode(NegNode, out var negNode))
-                {
-                    var negNodeIndex = negNode.Index;
-                    Extractor = () => state.Solution[posNodeIndex] - state.Solution[negNodeIndex];
-                    NegIndex = negNodeIndex;
-                }
-            }
+            if (Reference.TryGetVariable<double, IBiasingSimulationState>(simulation, out var negVariable))
+                return () => -negVariable.Value;
         }
+        return null;
+    }
 
-        /// <summary>
-        /// Finalizes the export.
-        /// </summary>
-        /// <param name="sender">The object (simulation) sending the event.</param>
-        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
-        protected override void Finalize(object sender, EventArgs e)
-        {
-            base.Finalize(sender, e);
-            PosIndex = -1;
-            NegIndex = -1;
-        }
+    /// <summary>
+    /// Converts the export to a string.
+    /// </summary>
+    /// <returns>The string.</returns>
+    public override string ToString()
+    {
+        if (Positive.Length > 0 && Reference.Length > 0)
+            return "V({0},{1})".FormatString(Positive, Reference);
+        else if (Positive.Length > 0)
+            return "V({0})".FormatString(Positive);
+        else
+            return "V(0,{0})".FormatString(Reference);
     }
 }

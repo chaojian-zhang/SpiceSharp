@@ -21,15 +21,14 @@ namespace SpiceSimulation
                 new Resistor("R2", "out", "0", 2.0e3)
                 );
 
-            // Create a DC sweep and register to the event for exporting simulation data
+            // Create a DC sweep
             var dc = new DC("dc", "V1", 0.0, 5.0, 0.001);
-            dc.ExportSimulationData += (sender, exportDataEventArgs) =>
-            {
-                Console.WriteLine(exportDataEventArgs.GetVoltage("out"));
-            };
 
-            // Run the simulation
-            dc.Run(ckt);
+            // Run the simulation, exporting data for each sweep point
+            foreach (int _ in dc.Run(ckt))
+            {
+                Console.WriteLine(dc.GetVoltage("out"));
+            }
         }
 
         public static void DC()
@@ -43,14 +42,13 @@ namespace SpiceSimulation
             // Create an Operating Point simulation
             var dc = new OP("my op");
             Export<double> currentExport = new RealPropertyExport(dc, "R1", "i");
-            dc.ExportSimulationData += (sender, exportDataEventArgs) =>
+            // Run the simulation
+            foreach (int _ in dc.Run(ckt))
             {
-                double voltage = exportDataEventArgs.GetVoltage("out");
+                double voltage = dc.GetVoltage("out");
                 double current = currentExport.Value;
                 Console.WriteLine($"Out: {voltage} V, Current: {current} A");
-            };
-            // Run the simulation
-            dc.Run(ckt);
+            }
 
             // Per Sven: The simulation searches for the Operating Point of the circuit, 
             // which is the DC solution to the circuit without sweeping any parameters.            

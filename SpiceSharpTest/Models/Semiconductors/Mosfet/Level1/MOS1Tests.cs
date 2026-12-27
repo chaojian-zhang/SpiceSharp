@@ -1,58 +1,59 @@
 ﻿using NUnit.Framework;
-using System.Numerics;
 using SpiceSharp;
 using SpiceSharp.Components;
 using SpiceSharp.Simulations;
+using System;
+using System.Numerics;
 
-namespace SpiceSharpTest.Models
+namespace SpiceSharpTest.Models;
+
+[TestFixture]
+public class MOS1Tests : Framework
 {
-    [TestFixture]
-    public class MOS1Tests : Framework
+    private Mosfet1 CreateMOS1(string name, string d, string g, string s, string b, string model)
     {
-        private Mosfet1 CreateMOS1(string name, string d, string g, string s, string b, string model)
-        {
-            var mos = new Mosfet1(name) {Model = model};
-            mos.Connect(d, g, s, b);
-            return mos;
-        }
+        var mos = new Mosfet1(name) { Model = model };
+        mos.Connect(d, g, s, b);
+        return mos;
+    }
 
-        private Mosfet1Model CreateMOS1Model(string name, string parameters)
-        {
-            var model = new Mosfet1Model(name);
-            ApplyParameters(model, parameters);
-            return model;
-        }
+    private Mosfet1Model CreateMOS1Model(string name, string parameters)
+    {
+        var model = new Mosfet1Model(name);
+        ApplyParameters(model, parameters);
+        return model;
+    }
 
-        [Test]
-        public void When_MOS1DC_Expect_Spice3f5Reference()
-        {
-            /*
-             * Mosfet biased by voltage sources
-             * Current is expected to behave like the reference. Reference is from Spice 3f5.
-             * The model is part from the ntd20n06 (OnSemi) device.
-             */
-            // Create circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "g", "0", 0.0),
-                new VoltageSource("V2", "d", "0", 0),
-                new VoltageSource("V3", "b", "0", -5.0),
-                CreateMOS1("M1", "d", "g", "0", "b", "MM"),
-                CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
-                );
+    [Test]
+    public void When_SimpleDC_Expect_Spice3f5Reference()
+    {
+        /*
+         * Mosfet biased by voltage sources
+         * Current is expected to behave like the reference. Reference is from Spice 3f5.
+         * The model is part from the ntd20n06 (OnSemi) device.
+         */
+        // Create circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "g", "0", 0.0),
+            new VoltageSource("V2", "d", "0", 0),
+            new VoltageSource("V3", "b", "0", -5.0),
+            CreateMOS1("M1", "d", "g", "0", "b", "MM"),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
 
-            // Create simulation
-            var dc = new DC("dc", new[] {
-                new SweepConfiguration("V2", -5, 5, 0.5),
-                new SweepConfiguration("V1", -5, 5, 0.5)
-            });
+        // Create simulation
+        var dc = new DC("dc", [
+            new ParameterSweep("V2", new LinearSweep(-5, 5, 0.5)),
+            new ParameterSweep("V1", new LinearSweep(-5, 5, 0.5))
+        ]);
 
-            // Create exports
-            Export<double>[] exports = { new RealPropertyExport(dc, "V2", "i") };
+        // Create exports
+        IExport<double>[] exports = [new RealPropertyExport(dc, "V2", "i")];
 
-            // Create references
-            var references = new double[1][];
-            references[0] = new[]
-            {
+        // Create references
+        double[][] references =
+        [
+            [
                 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00,
                 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00, 5.680575723775245e-01,
                 2.454468244277527e+00, 5.662746416177523e+00, 1.019289208807752e+01, 1.604490525997753e+01,
@@ -164,96 +165,97 @@ namespace SpiceSharpTest.Models
                 -9.999999999999999e-12, -9.999999999999999e-12, -9.999999999999999e-12, -9.999999999999999e-12,
                 -9.999999999999999e-12, -5.680575723875254e-01, -2.454468244287522e+00, -5.662746416187520e+00,
                 -1.019289208808753e+01
-            };
+            ],
+        ];
 
-            // Run simulation
-            AnalyzeDC(dc, ckt, exports, references);
-        }
+        // Run simulation
+        AnalyzeDC(dc, ckt, exports, references);
+    }
 
-        [Test]
-        public void When_MOS1CommonSourceAmplifierSmallSignal_Expect_Spice3f5Reference()
-        {
-            /*
-             * Simple common source amplifier
-             * Output voltage gain is expected to match reference. Reference by Spice 3f5.
-             */
-            // Build circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", 0.0)
-                    .SetParameter("acmag", 1.0),
-                new VoltageSource("V2", "vdd", "0", 5.0),
-                new Resistor("R1", "vdd", "out", 10.0e3),
-                new Resistor("R2", "out", "g", 10.0e3),
-                new Capacitor("Cin", "in", "g", 1e-6),
-                CreateMOS1("M1", "out", "g", "0", "0", "MM"),
-                CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
-                );
+    [Test]
+    public void When_CommonSourceAmplifierSmallSignal_Expect_Spice3f5Reference()
+    {
+        /*
+         * Simple common source amplifier
+         * Output voltage gain is expected to match reference. Reference by Spice 3f5.
+         */
+        // Build circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0)
+                .SetParameter("acmag", 1.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10.0e3),
+            new Resistor("R2", "out", "g", 10.0e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS1("M1", "out", "g", "0", "0", "MM"),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
 
-            // Create simulation
-            var ac = new AC("ac", new DecadeSweep(10, 10e9, 5));
+        // Create simulation
+        var ac = new AC("ac", new DecadeSweep(10, 10e9, 5));
 
-            // Create exports
-            Export<Complex>[] exports = { new ComplexVoltageExport(ac, "out") };
+        // Create exports
+        IExport<Complex>[] exports = [new ComplexVoltageExport(ac, "out")];
 
-            // Create references
-            double[] riref =
-            {
-                -1.725813644006744e-03, -6.255567388468394e-01, -4.334997991949969e-03, -9.914292083082819e-01,
-                -1.088870790416865e-02, -1.571263986482406e+00, -2.734921201531804e-02, -2.490104807455213e+00,
-                -6.868558931531524e-02, -3.945830610208745e+00, -1.724514213823252e-01, -6.250857335307440e+00,
-                -4.326808652667278e-01, -9.895562775467608e+00, -1.083718679773610e+00, -1.563829379084251e+01,
-                -2.702649136180583e+00, -2.460721571760895e+01, -6.668576859467226e+00, -3.830945453134210e+01,
-                -1.603760999419659e+01, -5.813162362216580e+01, -3.639300462484001e+01, -8.323207309729999e+01,
-                -7.356417703660050e+01, -1.061546849651946e+02, -1.239747410542734e+02, -1.128771300396776e+02,
-                -1.704839090551324e+02, -9.793908744049646e+01, -2.004160562764431e+02, -7.264486862286662e+01,
-                -2.154771197776309e+02, -4.928026345664456e+01, -2.221224344754558e+02, -3.205256931555954e+01,
-                -2.248834695491267e+02, -2.047502071380190e+01, -2.260018549839163e+02, -1.298284168009341e+01,
-                -2.264501941354974e+02, -8.207439641802505e+00, -2.266291765967058e+02, -5.181955183396055e+00,
-                -2.267005095543059e+02, -3.269540294698130e+00, -2.267289201967292e+02, -2.061484698952238e+00,
-                -2.267402326137311e+02, -1.298056697906094e+00, -2.267447363683708e+02, -8.147282590010622e-01,
-                -2.267465291092059e+02, -5.072375792911769e-01, -2.267472421017376e+02, -3.092289341889395e-01,
-                -2.267475241460346e+02, -1.779661469529321e-01, -2.267476318976589e+02, -8.511710389733645e-02,
-                -2.267476634094340e+02, -1.064055031339878e-02, -2.267476473568060e+02, 6.153924230708851e-02,
-                -2.267475691320166e+02, 1.470022622053010e-01, -2.267473575512703e+02, 2.641955750327690e-01,
-                -2.267468200791099e+02, 4.384147465157958e-01, -2.267454676298356e+02, 7.072623998910071e-01,
-                -2.267420695496819e+02, 1.128758783561459e+00, -2.267335340265157e+02, 1.793841675558252e+00,
-                -2.267120964325891e+02, 2.845900637604031e+00, -2.266582653689669e+02, 4.511350906221913e+00,
-                -2.265231600192664e+02, 7.147007490994596e+00, -2.261844969618107e+02, 1.131116522055704e+01,
-                -2.253382440974266e+02, 1.786070290176738e+01, -2.232401028216283e+02, 2.804520605312238e+01,
-                -2.181374806913368e+02, 4.343740586524000e+01, -2.062891648647118e+02, 6.512151536164929e+01
-            };
-            var references = new Complex[1][];
-            references[0] = new Complex[riref.Length / 2];
-            for (var i = 0; i < riref.Length; i += 2)
-                references[0][i / 2] = new Complex(riref[i], riref[i + 1]);
+        // Create references
+        double[] riref =
+        [
+            -1.725813644006744e-03, -6.255567388468394e-01, -4.334997991949969e-03, -9.914292083082819e-01,
+            -1.088870790416865e-02, -1.571263986482406e+00, -2.734921201531804e-02, -2.490104807455213e+00,
+            -6.868558931531524e-02, -3.945830610208745e+00, -1.724514213823252e-01, -6.250857335307440e+00,
+            -4.326808652667278e-01, -9.895562775467608e+00, -1.083718679773610e+00, -1.563829379084251e+01,
+            -2.702649136180583e+00, -2.460721571760895e+01, -6.668576859467226e+00, -3.830945453134210e+01,
+            -1.603760999419659e+01, -5.813162362216580e+01, -3.639300462484001e+01, -8.323207309729999e+01,
+            -7.356417703660050e+01, -1.061546849651946e+02, -1.239747410542734e+02, -1.128771300396776e+02,
+            -1.704839090551324e+02, -9.793908744049646e+01, -2.004160562764431e+02, -7.264486862286662e+01,
+            -2.154771197776309e+02, -4.928026345664456e+01, -2.221224344754558e+02, -3.205256931555954e+01,
+            -2.248834695491267e+02, -2.047502071380190e+01, -2.260018549839163e+02, -1.298284168009341e+01,
+            -2.264501941354974e+02, -8.207439641802505e+00, -2.266291765967058e+02, -5.181955183396055e+00,
+            -2.267005095543059e+02, -3.269540294698130e+00, -2.267289201967292e+02, -2.061484698952238e+00,
+            -2.267402326137311e+02, -1.298056697906094e+00, -2.267447363683708e+02, -8.147282590010622e-01,
+            -2.267465291092059e+02, -5.072375792911769e-01, -2.267472421017376e+02, -3.092289341889395e-01,
+            -2.267475241460346e+02, -1.779661469529321e-01, -2.267476318976589e+02, -8.511710389733645e-02,
+            -2.267476634094340e+02, -1.064055031339878e-02, -2.267476473568060e+02, 6.153924230708851e-02,
+            -2.267475691320166e+02, 1.470022622053010e-01, -2.267473575512703e+02, 2.641955750327690e-01,
+            -2.267468200791099e+02, 4.384147465157958e-01, -2.267454676298356e+02, 7.072623998910071e-01,
+            -2.267420695496819e+02, 1.128758783561459e+00, -2.267335340265157e+02, 1.793841675558252e+00,
+            -2.267120964325891e+02, 2.845900637604031e+00, -2.266582653689669e+02, 4.511350906221913e+00,
+            -2.265231600192664e+02, 7.147007490994596e+00, -2.261844969618107e+02, 1.131116522055704e+01,
+            -2.253382440974266e+02, 1.786070290176738e+01, -2.232401028216283e+02, 2.804520605312238e+01,
+            -2.181374806913368e+02, 4.343740586524000e+01, -2.062891648647118e+02, 6.512151536164929e+01
+        ];
+        var references = new Complex[1][];
+        references[0] = new Complex[riref.Length / 2];
+        for (int i = 0; i < riref.Length; i += 2)
+            references[0][i / 2] = new Complex(riref[i], riref[i + 1]);
 
-            // Run test
-            AnalyzeAC(ac, ckt, exports, references);
-            DestroyExports(exports);
-        }
+        // Run test
+        AnalyzeAC(ac, ckt, exports, references);
+        DestroyExports(exports);
+    }
 
-        [Test]
-        public void When_MOS1SwitchTransient_Expect_Spice3f5Reference()
-        {
-            // Create circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
-                new VoltageSource("Vsupply", "vdd", "0", 5),
-                new Resistor("R1", "out", "vdd", 1.0e3),
-                CreateMOS1("M1", "out", "in", "0", "0", "MM"),
-                CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
-                );
+    [Test]
+    public void When_SwitchTransient_Expect_Spice3f5Reference()
+    {
+        // Create circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupply", "vdd", "0", 5),
+            new Resistor("R1", "out", "vdd", 1.0e3),
+            CreateMOS1("M1", "out", "in", "0", "0", "MM"),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
 
-            // Create simulation
-            var tran = new Transient("tran", 1e-9, 10e-6);
+        // Create simulation
+        var tran = new Transient("tran", 1e-9, 10e-6);
 
-            // Create exports
-            Export<double>[] exports = { new RealVoltageExport(tran, "out") };
+        // Create exports
+        IExport<double>[] exports = [new RealVoltageExport(tran, "out")];
 
-            // Create references
-            var references = new double[1][];
-            references[0] = new[]
-            {
+        // Create references
+        double[][] references =
+        [
+            [
                 4.999999995, 4.999999995, 4.999999995, 4.999999995, 4.999999995, 4.999999995,
                 4.999999995, 4.999999995, 4.999999995, 4.999999995, 4.999999995, 4.999999995,
                 4.999999995, 4.999999995, 4.999999995, 4.999999995, 4.999999995, 4.999999995,
@@ -280,37 +282,35 @@ namespace SpiceSharpTest.Models
                 0.000637470476683901, 0.00112152016845832, -17.2017019009448, 4.99997891421405, 5.00000507534358,
                 4.99997891596964, 4.99999999219434, 4.99999999780491, 4.99999999219546, 4.99999999780435,
                 4.99999999219574, 4.9999999978042, 4.99999999219597
-            };
+            ],
+        ];
 
-            // Run test
-            AnalyzeTransient(tran, ckt, exports, references);
-            DestroyExports(exports);
+        // Run test
+        AnalyzeTransient(tran, ckt, exports, references);
+        DestroyExports(exports);
 
-        }
+    }
 
-        [Test]
-        public void When_MOS1CommonSourceAmplifierNoise_Expect_Spice3f5Reference()
-        {
-            // Create circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", 0.0)
-                    .SetParameter("acmag", 1.0),
-                new VoltageSource("V2", "vdd", "0", 5.0),
-                new Resistor("R1", "vdd", "out", 10e3),
-                new Resistor("R2", "out", "g", 10e3),
-                new Capacitor("Cin", "in", "g", 1e-6),
-                CreateMOS1("M1", "out", "g", "0", "0", "MM")
-                    .SetParameter("w", 100e-6)
-                    .SetParameter("l", 100e-6),
-                CreateMOS1Model("MM", "IS = 1e-32 VTO = 3.03646 LAMBDA = 0 KP = 5.28747 CGSO = 6.5761e-06 CGDO = 1e-11 KF = 1e-25")
-                );
+    [Test]
+    public void When_CommonSourceAmplifierNoise_Expect_Spice3f5Reference()
+    {
+        // Create circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS1("M1", "out", "g", "0", "0", "MM").SetParameter("w", 100e-6).SetParameter("l", 100e-6),
+            CreateMOS1Model("MM", "IS = 1e-32 VTO = 3.03646 LAMBDA = 0 KP = 5.28747 CGSO = 6.5761e-06 CGDO = 1e-11 KF = 1e-25")
+            );
 
-            // Create simulation, exports and references
-            var noise = new Noise("noise", "out", "V1", new DecadeSweep(10, 10e9, 10));
-            Export<double>[] exports = { new InputNoiseDensityExport(noise), new OutputNoiseDensityExport(noise) };
-            var references = new double[2][];
-            references[0] = new[]
-            {
+        // Create simulation, exports and references
+        var noise = new Noise("noise", "V1", "out", new DecadeSweep(10, 10e9, 10));
+        IExport<double>[] exports = [new InputNoiseDensityExport(noise), new OutputNoiseDensityExport(noise)];
+        double[][] references =
+        [
+            [
                 2.815651317421889e-12, 1.645027613662841e-12, 1.010218811439069e-12, 6.538511835765611e-13,
                 4.448954302782106e-13, 3.160638431808556e-13, 2.323481430226209e-13, 1.751824608495907e-13,
                 1.344515862942468e-13, 1.044423847431228e-13, 8.178038471381158e-14, 6.436837445436251e-14,
@@ -334,9 +334,8 @@ namespace SpiceSharpTest.Models
                 2.539593315022365e-19, 2.523189263006598e-19, 2.510159039337331e-19, 2.499808729981372e-19,
                 2.491587131957750e-19, 2.485056397337421e-19, 2.479868712390628e-19, 2.475747769129639e-19,
                 2.472474041220591e-19, 2.469873078063680e-19, 2.467806190347303e-19
-            };
-            references[1] = new[]
-            {
+            ],
+            [
                 1.101832532914486e-12, 1.020253230193121e-12, 9.929952548173648e-13, 1.018604943979157e-12,
                 1.098441958732390e-12, 1.236749625666466e-12, 1.440876787782532e-12, 1.721660933077368e-12,
                 2.093988925590930e-12, 2.577557075810235e-12, 3.197854860291897e-12, 3.987392558889523e-12,
@@ -360,74 +359,203 @@ namespace SpiceSharpTest.Models
                 1.304432183279279e-14, 1.295259477360910e-14, 1.287394532117294e-14, 1.280234382749476e-14,
                 1.273109557296487e-14, 1.265192982980225e-14, 1.255375930538705e-14, 1.242100993671518e-14,
                 1.223151914363468e-14, 1.195431702088460e-14, 1.154835357346553e-14
-            };
+            ],
+        ];
 
-            // Run test
-            AnalyzeNoise(noise, ckt, exports, references);
-            DestroyExports(exports);
-        }
+        // Run test
+        AnalyzeNoise(noise, ckt, exports, references);
+        DestroyExports(exports);
+    }
 
-        [Test]
-        public void When_MOS1OPExample_Expect_Convergence()
+    [Test]
+    public void When_OPExample_Expect_Convergence()
+    {
+        // Found by Marcin Golebiowski
+        var ckt = new Circuit(
+            new VoltageSource("V1", "g", "0", 10),
+            new VoltageSource("V2", "d", "0", 10),
+            CreateMOS1("Md", "d", "g", "0", "0", "my-nmos"),
+            CreateMOS1Model("my-nmos", "is=1e-32")
+        );
+
+        // Create the simulation
+        var op = new OP("op");
+        var export = new RealPropertyExport(op, "my-nmos", "is");
+
+        foreach (int _ in op.Run(ckt))
         {
-            // Found by Marcin Golebiowski
-            var ckt = new Circuit(
-                new VoltageSource("V1", "g", "0", 10),
-                new VoltageSource("V2", "d", "0", 10),
-                CreateMOS1("Md", "d", "g", "0", "0", "my-nmos"),
-                CreateMOS1Model("my-nmos", "is=1e-32")
+            double current = export.Value;
+        }
+    }
+
+    [Test]
+    public void When_PMOSDifferentialPair_Expect_Reference()
+    {
+        var model = new Mosfet1Model("Model")
+            .SetParameter("pmos", true)
+            .SetParameter("vto", -0.7)
+            .SetParameter("kp", 12.57e-4);
+
+        var ckt = new Circuit(
+            new NodeMapper("VDD", "B12", "B13", "CTRL", "B14", "TH"),
+            model,
+            new VoltageSource("Vsupply", "VDD", "0", 5.0),
+            new CurrentSource("IBBIAS", "VDD", "B12", 10e-6),
+            new Mosfet1("MB1", "B13", "CTRL", "B12", "VDD", "Model"),
+            new Mosfet1("MB2", "B14", "TH", "B12", "VDD", "Model"),
+            new Resistor("RBD1", "B13", "0", 10e3),
+            new Resistor("RBD2", "B14", "0", 10e3),
+
+            // These resistors seem to be necessary for convergence... Any higher and the operating point can't be calculated
+            // new Resistor("Racc1", "B12", "B13", 1e6),
+            // new Resistor("Racc2", "B12", "B14", 1e6),
+
+            new VoltageSource("INA", "CTRL", "0", 3.333333333),
+            new VoltageSource("INB", "TH", "0", 1.6631)
             );
 
-            // Create the simulation
-            var op = new OP("op");
-            var export = new RealPropertyExport(op, "my-nmos", "is");
-            op.ExportSimulationData += (sender, args) =>
-            {
-                var current = export.Value;
-            };
+        // Calculate the operating point
+        var op = new OP("op");
 
-            op.Run(ckt);
-            export.Destroy();
-        }
-
-        [Test]
-        public void When_MOS1PMOSDifferentialPair_Expect_Reference()
+        foreach (int _ in op.Run(ckt))
         {
-            var model = new Mosfet1Model("Model")
-                .SetParameter("pmos", true)
-                .SetParameter("vto", -0.7)
-                .SetParameter("kp", 12.57e-4);
-
-            var ckt = new Circuit(
-                new NodeMapper("VDD", "B12", "B13", "CTRL", "B14", "TH"),
-                model,
-                new VoltageSource("Vsupply", "VDD", "0", 5.0),
-                new CurrentSource("IBBIAS", "VDD", "B12", 10e-6),
-                new Mosfet1("MB1", "B13", "CTRL", "B12", "VDD", "Model"),
-                new Mosfet1("MB2", "B14", "TH", "B12", "VDD", "Model"),
-                new Resistor("RBD1", "B13", "0", 10e3),
-                new Resistor("RBD2", "B14", "0", 10e3),
-
-                // These resistors seem to be necessary for convergence... Any higher and the operating point can't be calculated
-                // new Resistor("Racc1", "B12", "B13", 1e6),
-                // new Resistor("Racc2", "B12", "B14", 1e6),
-
-                new VoltageSource("INA", "CTRL", "0", 3.333333333),
-                new VoltageSource("INB", "TH", "0", 1.6631)
-                );
-
-            // Calculate the operating point
-            var op = new OP("op");
-            op.ExportSimulationData += (sender, args) =>
-            {
-                var v = op.RealState.Solution;
-            };
-
-            // Disable source stepping and see if it converges
-            var config = op.Configurations.Get<BaseConfiguration>();
-            // config.SourceSteps = 0;
-
-            op.Run(ckt);
+            var v = op.GetState<IBiasingSimulationState>().Solution;
         }
+    }
+
+    [Test]
+    public void When_ParallelMultiplier_Expect_Reference()
+    {
+        // Create circuit
+        var ckt_ref = new Circuit(
+            new VoltageSource("V1", "in", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupply", "vdd", "0", 5),
+            new Resistor("R1", "out", "vdd", 1.0e3),
+            CreateMOS1("M1", "out", "in", "0", "0", "MM"),
+            CreateMOS1("M2", "out", "in", "0", "0", "MM"),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
+        var ckt_act = new Circuit(
+            new VoltageSource("V1", "in", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupply", "vdd", "0", 5),
+            new Resistor("R1", "out", "vdd", 1.0e3),
+            CreateMOS1("M1", "out", "in", "0", "0", "MM")
+                .SetParameter("m", 2.0),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
+
+        // Create simulation
+        var dc = new DC("dc", "V1", 0.0, 5.0, 0.1);
+        dc.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var exports = new[] { new RealVoltageExport(dc, "out") };
+        Compare(dc, ckt_ref, ckt_act, exports);
+        DestroyExports(exports);
+    }
+
+    [Test]
+    public void When_ParallelMultiplierTransient_Expect_Reference()
+    {
+        // Create circuit
+        // WARNING: We simulate both possibilities together, because the
+        // timestep varies if we split them due to different timestep truncation.
+        var ckt = new Circuit(
+            new VoltageSource("V1r", "inr", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupplyr", "vddr", "0", 5),
+            new Resistor("R1r", "outr", "vddr", 1.0e3),
+            CreateMOS1("M1r", "outr", "inr", "0", "0", "MM"),
+            CreateMOS1("M2r", "outr", "inr", "0", "0", "MM"),
+
+            new VoltageSource("V1a", "ina", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupplya", "vdda", "0", 5),
+            new Resistor("R1a", "outa", "vdda", 1.0e3),
+            CreateMOS1("M1a", "outa", "ina", "0", "0", "MM")
+                .SetParameter("m", 2.0),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
+
+        // Create simulation
+        var tran = new Transient("tran", 1e-9, 10e-6);
+        tran.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var v_ref = new RealVoltageExport(tran, "outr");
+        var v_act = new RealVoltageExport(tran, "outa");
+
+        foreach (int _ in tran.Run(ckt, Transient.ExportTransient))
+        {
+            double tol = Math.Max(Math.Abs(v_ref.Value), Math.Abs(v_act.Value)) * CompareRelTol + CompareAbsTol;
+            Assert.That(v_act.Value, Is.EqualTo(v_ref.Value).Within(tol));
+        }
+    }
+
+    [Test]
+    public void When_ParallelMultiplierNoise_Expect_Reference()
+    {
+        // Create circuit
+        var ckt_ref = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS1("M1", "out", "g", "0", "0", "MM")
+                .SetParameter("w", 100e-6)
+                .SetParameter("l", 100e-6),
+            CreateMOS1("M2", "out", "g", "0", "0", "MM")
+                .SetParameter("w", 100e-6)
+                .SetParameter("l", 100e-6),
+            CreateMOS1Model("MM", "IS = 1e-32 VTO = 3.03646 LAMBDA = 0 KP = 5.28747 CGSO = 6.5761e-06 CGDO = 1e-11 KF = 1e-25")
+            );
+        var ckt_act = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS1("M1", "out", "g", "0", "0", "MM")
+                .SetParameter("w", 100e-6)
+                .SetParameter("l", 100e-6)
+                .SetParameter("m", 2.0),
+            CreateMOS1Model("MM", "IS = 1e-32 VTO = 3.03646 LAMBDA = 0 KP = 5.28747 CGSO = 6.5761e-06 CGDO = 1e-11 KF = 1e-25")
+            );
+
+        // Create simulation, exports and references
+        var noise = new Noise("noise", "V1", "out", new DecadeSweep(10, 10e9, 10));
+        noise.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var exports = new IExport<double>[] { new InputNoiseDensityExport(noise), new OutputNoiseDensityExport(noise) };
+        Compare(noise, ckt_ref, ckt_act, exports);
+        DestroyExports(exports);
+    }
+
+    [Test]
+    public void When_ParallelMultiplierAC_Expect_Reference()
+    {
+        // Build circuit
+        var ckt_ref = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0)
+                .SetParameter("acmag", 1.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10.0e3),
+            new Resistor("R2", "out", "g", 10.0e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS1("M1", "out", "g", "0", "0", "MM"),
+            CreateMOS1("M2", "out", "g", "0", "0", "MM"),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
+        var ckt_act = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0)
+                .SetParameter("acmag", 1.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10.0e3),
+            new Resistor("R2", "out", "g", 10.0e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS1("M1", "out", "g", "0", "0", "MM").SetParameter("m", 2.0),
+            CreateMOS1Model("MM", "IS=1e-32 VTO=3.03646 LAMBDA=0 KP=5.28747 CGSO=6.5761e-06 CGDO=1e-11")
+            );
+
+        // Create simulation
+        var ac = new AC("ac", new DecadeSweep(10, 10e9, 5));
+        ac.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var exports = new[] { new ComplexVoltageExport(ac, "out") };
+        Compare(ac, ckt_ref, ckt_act, exports);
+        DestroyExports(exports);
     }
 }

@@ -1,62 +1,108 @@
 ﻿using System;
-using SpiceSharp.Attributes;
+using SpiceSharp.Diagnostics;
 
-namespace SpiceSharp
+namespace SpiceSharp.ParameterSets;
+
+/// <summary>
+/// The default implementation for a <see cref="IParameterSet"/>. It uses reflection as a 
+/// last line of defense.
+/// </summary>
+/// <remarks>
+/// This class will use the <see cref="IExportPropertySet{P}"/> or <see cref="IImportParameterSet{P}"/>
+/// if they are defined on the class to avoid reflection. If it isn't defined, it will fall back to
+/// reflection.
+/// </remarks>
+/// <seealso cref="IParameterSet"/>
+public abstract class ParameterSet : IParameterSet
 {
-    /// <summary>
-    /// A class that describes a set of parameters.
-    /// </summary>
-    /// <remarks>
-    /// This class allows accessing parameters by their metadata. Metadata is specified by using 
-    /// the <see cref="ParameterNameAttribute"/> and <see cref="ParameterInfoAttribute"/>.
-    /// </remarks>
-    public abstract class ParameterSet : ICloneable, ICloneable<ParameterSet>
+    /// <inheritdoc/>
+    public virtual void SetParameter<P>(string name, P value)
     {
-        /// <summary>
-        /// Method for calculating the default values of derived parameters.
-        /// </summary>
-        /// <remarks>
-        /// These calculations should be run whenever a parameter has been changed.
-        /// </remarks>
-        public virtual void CalculateDefaults()
+        // If we have a generic implementation for it, use that instead
+        if (this is IImportParameterSet<P> ips)
         {
-            // By default, there are no parameter values that depend on others
+            var method = ips.GetParameterSetter(name);
+            if (method != null)
+            {
+                method.Invoke(value);
+                return;
+            }
         }
-
-        /// <summary>
-        /// Creates a clone of the parameter set.
-        /// </summary>
-        /// <returns>
-        /// A clone of the parameter set.
-        /// </returns>
-        public virtual ParameterSet Clone()
-        {
-            var clone = (ParameterSet) Activator.CreateInstance(GetType());
-            clone.CopyFrom(this);
-            return clone;
-        }
-
-        /// <summary>
-        /// Creates a clone of the parameter set.
-        /// </summary>
-        /// <returns>
-        /// A clone of the parameter set.
-        /// </returns>
-        ICloneable ICloneable.Clone() => Clone();
-
-        /// <summary>
-        /// Copy properties and fields from another parameter set.
-        /// </summary>
-        /// <param name="source">The source parameter set.</param>
-        public virtual void CopyFrom(ParameterSet source)
-        {
-            Reflection.CopyPropertiesAndFields(source, this);
-        }
-
-        /// <summary>
-        /// Copy parameters from another object.
-        /// </summary>
-        /// <param name="source">The source object.</param>
-        void ICloneable.CopyFrom(ICloneable source) => CopyFrom((ParameterSet)source);
+        throw new ParameterNotFoundException(this, name, typeof(P));
     }
+
+    /// <inheritdoc/>
+    public virtual bool TrySetParameter<P>(string name, P value)
+    {
+        // If we have a generic implementation for it, use that instead
+        if (this is IImportParameterSet<P> ips)
+        {
+            var method = ips.GetParameterSetter(name);
+            if (method != null)
+            {
+                method.Invoke(value);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public virtual P GetProperty<P>(string name)
+    {
+        // If we have a generic implementation for it, use that instead
+        if (this is IExportPropertySet<P> eps)
+        {
+            var method = eps.GetPropertyGetter(name);
+            if (method != null)
+                return method.Invoke();
+        }
+        throw new ParameterNotFoundException(this, name, typeof(P));
+    }
+
+    /// <inheritdoc/>
+    public virtual bool TryGetProperty<P>(string name, out P value)
+    {
+        // If we have a generic implementation for it, use that instead
+        if (this is IExportPropertySet<P> eps)
+        {
+            var method = eps.GetPropertyGetter(name);
+            if (method != null)
+            {
+                value = method.Invoke();
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public virtual Action<P> CreateParameterSetter<P>(string name)
+    {
+        // If we have a generic implementation for it, use that instead
+        if (this is IImportParameterSet<P> ips)
+            return ips.GetParameterSetter(name);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public virtual Func<P> CreatePropertyGetter<P>(string name)
+    {
+        // If we have a generic implementation for it, use that instead
+        if (this is IExportPropertySet<P> eps)
+            return eps.GetPropertyGetter(name);
+        return null;
+    }
+}
+
+/// <summary>
+/// The default implementation for a <see cref="IParameterSet"/>, but which is cloneable
+/// just by copying its members.
+/// </summary>
+/// <typeparam name="P">The parameter set type.</typeparam>
+public abstract class ParameterSet<P> : ParameterSet, ICloneable<P>
+{
+    /// <inheritdoc/>
+    public virtual P Clone() => (P)MemberwiseClone();
 }

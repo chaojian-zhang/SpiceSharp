@@ -1,27 +1,21 @@
-﻿using SpiceSharp.Simulations;
+﻿using SpiceSharp.ParameterSets;
 
-namespace SpiceSharp.Behaviors
+namespace SpiceSharp.Behaviors;
+
+/// <summary>
+/// Contract for a behavior.
+/// </summary>
+/// <seealso cref="IParameterSet"/>
+public interface IBehavior : IParameterSetCollection
 {
     /// <summary>
-    /// Contract for a behavior.
+    /// Gets the name of the behavior.
     /// </summary>
-    public interface IBehavior
-    {
-        /// <summary>
-        /// Gets the name of the behavior.
-        /// </summary>
-        string Name { get; }
-
-        /// <summary>
-        /// Bind the behavior to the specified simulation.
-        /// </summary>
-        /// <param name="simulation">The simulation to be bound to.</param>
-        /// <param name="context">The binding context.</param>
-        void Bind(Simulation simulation, BindingContext context);
-
-        /// <summary>
-        /// Unbind the behavior from any allocated resources.
-        /// </summary>
-        void Unbind();
-    }
+    /// <value>
+    /// The name of the behavior.
+    /// </value>
+    /// <remarks>
+    /// This is typically the name of the entity that created it.
+    /// </remarks>
+    string Name { get; }
 }

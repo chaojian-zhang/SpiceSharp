@@ -1,235 +1,274 @@
-﻿using System;
+﻿using SpiceSharp.Algebra;
 using SpiceSharp.Behaviors;
-using SpiceSharp.Circuits;
+using SpiceSharp.Entities;
+using SpiceSharp.ParameterSets;
+using SpiceSharp.Simulations.Frequency;
+using System;
+using System.Collections.Generic;
+using System.Numerics;
 
-namespace SpiceSharp.Simulations
+namespace SpiceSharp.Simulations;
+
+/// <summary>
+/// A template for frequency-dependent analysis.
+/// </summary>
+/// <seealso cref="BiasingSimulation" />
+/// <seealso cref="IFrequencySimulation"/>
+/// <seealso cref="IBehavioral{B}"/>
+/// <seealso cref="IFrequencyUpdateBehavior"/>
+/// <seealso cref="IParameterized{P}"/>
+/// <seealso cref="Simulations.FrequencyParameters"/>
+public abstract partial class FrequencySimulation : BiasingSimulation,
+    IFrequencySimulation,
+    IBehavioral<IFrequencyUpdateBehavior>,
+    IParameterized<FrequencyParameters>
 {
+    private BehaviorList<IFrequencyBehavior> _frequencyBehaviors;
+    private BehaviorList<IFrequencyUpdateBehavior> _frequencyUpdateBehaviors;
+    private LoadStateEventArgs _loadStateEventArgs;
+    private bool _shouldReorderAc;
+    private ComplexSimulationState _state;
+
     /// <summary>
-    /// A template for frequency-dependent analysis.
+    /// Gets the frequency parameters.
     /// </summary>
-    /// <seealso cref="SpiceSharp.Simulations.BaseSimulation" />
-    public abstract class FrequencySimulation : BaseSimulation
+    /// <value>
+    /// The frequency parameters.
+    /// </value>
+    public FrequencyParameters FrequencyParameters { get; } = new FrequencyParameters();
+
+    /// <summary>
+    /// Gets the statistics.
+    /// </summary>
+    /// <value>
+    /// The statistics.
+    /// </value>
+    public new ComplexSimulationStatistics Statistics { get; }
+
+    /// <summary>
+    /// Occurs before loading the matrix and right-hand side vector.
+    /// </summary>
+    /// <remarks>
+    /// For better performance you can also create an entity with a high priority that
+    /// generates a frequency behavior.
+    /// </remarks>
+    public event EventHandler<LoadStateEventArgs> BeforeFrequencyLoad;
+
+    /// <summary>
+    /// Occurs after loading the matrix and right-hand side vector.
+    /// </summary>
+    /// <remarks>
+    /// For better performance you can also create an entity with a low priority that
+    /// generates a frequency behavior.
+    /// </remarks>
+    public event EventHandler<LoadStateEventArgs> AfterFrequencyLoad;
+
+    /// <inheritdoc/>
+    IComplexSimulationState IStateful<IComplexSimulationState>.State => _state;
+
+    /// <inheritdoc/>
+    FrequencyParameters IParameterized<FrequencyParameters>.Parameters => FrequencyParameters;
+
+    /// <inheritdoc/>
+    IVariableDictionary<IVariable<Complex>> ISimulation<IVariable<Complex>>.Solved => _state;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FrequencySimulation"/> class.
+    /// </summary>
+    /// <param name="name">The name of the simulation.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="name"/> is <c>null</c>.</exception>
+    protected FrequencySimulation(string name)
+        : base(name)
     {
-        /// <summary>
-        /// Private variables
-        /// </summary>
-        private BehaviorList<IFrequencyBehavior> _frequencyBehaviors;
-        private LoadStateEventArgs _loadStateEventArgs;
-        private bool _shouldReorderAc;
+        ModifiedNodalAnalysisHelper<Complex>.Magnitude = ComplexMagnitude;
+        Statistics = new ComplexSimulationStatistics();
+    }
 
-        /// <summary>
-        /// Gets the (cached) simulation statistics.
-        /// </summary>
-        protected ComplexSimulationStatistics FrequencySimulationStatistics { get; }
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FrequencySimulation"/> class.
+    /// </summary>
+    /// <param name="name">The name of the simulation.</param>
+    /// <param name="frequencySweep">The frequency points.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="name"/> is <c>null</c>.</exception>
+    protected FrequencySimulation(string name, IEnumerable<double> frequencySweep)
+        : this(name)
+    {
+        FrequencyParameters.Frequencies = frequencySweep;
+    }
 
-        /// <summary>
-        /// Occurs before loading the matrix and right-hand side vector.
-        /// </summary>
-        /// <remarks>
-        /// For better performance you can also create an entity with a high priority that
-        /// generates a frequency behavior.
-        /// </remarks>
-        public event EventHandler<LoadStateEventArgs> BeforeFrequencyLoad;
+    /// <inheritdoc />
+    protected override void CreateStates()
+    {
+        base.CreateStates();
+        _state = new ComplexSimulationState(FrequencyParameters.CreateSolver(), BiasingParameters.NodeComparer);
+        _loadStateEventArgs = new LoadStateEventArgs(_state);
+    }
 
-        /// <summary>
-        /// Occurs after loading the matrix and right-hand side vector.
-        /// </summary>
-        /// <remarks>
-        /// For better performance you can also create an entity with a low priority that
-        /// generates a frequency behavior.
-        /// </remarks>
-        public event EventHandler<LoadStateEventArgs> AfterFrequencyLoad;
+    /// <inheritdoc />
+    protected override void CreateBehaviors(IEntityCollection entities)
+    {
+        base.CreateBehaviors(entities);
+        _frequencyBehaviors = EntityBehaviors.GetBehaviorList<IFrequencyBehavior>();
+        _frequencyUpdateBehaviors = EntityBehaviors.GetBehaviorList<IFrequencyUpdateBehavior>();
+        _state.Setup();
+    }
 
-        /// <summary>
-        /// Gets the complex simulation state.
-        /// </summary>
-        public ComplexSimulationState ComplexState { get; protected set; }
+    /// <inheritdoc/>
+    protected override void Validate(IEntityCollection entities)
+    {
+        if (FrequencyParameters.Validate)
+            Validate(new Rules(GetState<IBiasingSimulationState>(), FrequencyParameters.Frequencies), entities);
+        else
+            base.Validate(entities);
+    }
 
-        /// <summary>
-        /// Gets the frequency sweep.
-        /// </summary>
-        protected Sweep<double> FrequencySweep { get; private set; }
+    /// <summary>
+    /// Default complex magnitude.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The magnitude of the complex number.</returns>
+    private double ComplexMagnitude(Complex value) => Math.Abs(value.Real) + Math.Abs(value.Imaginary);
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="FrequencySimulation"/> class.
-        /// </summary>
-        /// <param name="name">The identifier of the simulation.</param>
-        protected FrequencySimulation(string name) : base(name)
+    /// <inheritdoc/>
+    protected override IEnumerable<int> Execute(int mask)
+    {
+        foreach (int exportType in base.Execute(mask))
+            yield return exportType;
+
+        // Initialize the state
+        _shouldReorderAc = true;
+    }
+
+    /// <summary>
+    /// Iterate small-signal matrix and vector.
+    /// </summary>
+    /// <exception cref="SpiceSharpException">Thrown if a behavior cannot load the complex matrix and/or right hand side vector.</exception>
+    /// <exception cref="SingularException">Thrown if the equation matrix is singular.</exception>
+    protected void AcIterate()
+    {
+        var solver = _state.Solver;
+
+    retry:
+
+        // Load AC
+        FrequencyLoad();
+
+        if (_shouldReorderAc)
         {
-            Configurations.Add(new FrequencyConfiguration());
-            FrequencySimulationStatistics = new ComplexSimulationStatistics();
-            Statistics.Add(typeof(ComplexSimulationStatistics), FrequencySimulationStatistics);
-
-            // Add behavior types in the order they are (usually) called
-            BehaviorTypes.Add(typeof(IFrequencyBehavior));
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="FrequencySimulation"/> class.
-        /// </summary>
-        /// <param name="name">The identifier of the simulation.</param>
-        /// <param name="frequencySweep">The frequency sweep.</param>
-        protected FrequencySimulation(string name, Sweep<double> frequencySweep) : base(name)
-        {
-            Configurations.Add(new FrequencyConfiguration(frequencySweep));
-            FrequencySimulationStatistics = new ComplexSimulationStatistics();
-            Statistics.Add(typeof(ComplexSimulationStatistics), FrequencySimulationStatistics);
-
-            // Add behavior types in the order they are (usually) called
-            BehaviorTypes.Add(typeof(IFrequencyBehavior));
-        }
-
-        /// <summary>
-        /// Set up the simulation.
-        /// </summary>
-        /// <param name="entities">The circuit that will be used.</param>
-        protected override void Setup(EntityCollection entities)
-        {
-            entities.ThrowIfNull(nameof(entities));
-
-            // Get behaviors, configurations and states
-            var config = Configurations.Get<FrequencyConfiguration>();
-            FrequencySweep = config.FrequencySweep.ThrowIfNull("frequency sweep");
-
-            // Create the state for complex numbers
-            ComplexState = new ComplexSimulationState();
-            var strategy = ComplexState.Solver.Strategy;
-            strategy.RelativePivotThreshold = config.RelativePivotThreshold;
-            strategy.AbsolutePivotThreshold = config.AbsolutePivotThreshold;
-
-            // Setup the rest of the behaviors
-            base.Setup(entities);
-
-            // Cache local variables
-            _frequencyBehaviors = EntityBehaviors.GetBehaviorList<IFrequencyBehavior>();
-            _loadStateEventArgs = new LoadStateEventArgs(ComplexState);
-
-            ComplexState.Setup(Variables);
-        }
-
-        /// <summary>
-        /// Executes the simulation.
-        /// </summary>
-        protected override void Execute()
-        {
-            base.Execute();
-
-            // Initialize the state
-            _shouldReorderAc = true;
-        }
-
-        /// <summary>
-        /// Destroys the simulation.
-        /// </summary>
-        protected override void Unsetup()
-        {
-            // Remove references
-            for (var i = 0; i < _frequencyBehaviors.Count; i++)
-                _frequencyBehaviors[i].Unbind();
-            _frequencyBehaviors = null;
-
-            // Remove the state
-            ComplexState.Unsetup();
-            ComplexState = null;
-
-            // Configuration
-            FrequencySweep = null;
-
-            base.Unsetup();
-        }
-
-        /// <summary>
-        /// Acs the iterate.
-        /// </summary>
-        protected void AcIterate()
-        {
-            var cstate = ComplexState;
-            var solver = cstate.Solver;
-
-            retry:
-            cstate.IsConvergent = true;
-
-            // Load AC
-            FrequencyLoad();
-
-            if (_shouldReorderAc)
+            Statistics.ComplexReorderTime.Start();
+            try
             {
-                FrequencySimulationStatistics.ComplexReorderTime.Start();
-                solver.OrderAndFactor();
-                FrequencySimulationStatistics.ComplexReorderTime.Stop();
+                int eliminated = solver.OrderAndFactor();
+                if (eliminated < solver.Size)
+                    throw new SingularException(solver.SingularRow);
                 _shouldReorderAc = false;
             }
-            else
+            finally
             {
-                FrequencySimulationStatistics.ComplexDecompositionTime.Start();
-                var factored = solver.Factor();
-                FrequencySimulationStatistics.ComplexDecompositionTime.Stop();
-
+                Statistics.ComplexReorderTime.Stop();
+            }
+        }
+        else
+        {
+            Statistics.ComplexDecompositionTime.Start();
+            try
+            {
+                bool factored = solver.Factor();
                 if (!factored)
                 {
                     _shouldReorderAc = true;
                     goto retry;
                 }
             }
-
-            // Solve
-            FrequencySimulationStatistics.ComplexSolveTime.Start();
-            solver.Solve(cstate.Solution);
-            FrequencySimulationStatistics.ComplexSolveTime.Stop();
-
-            // Reset values
-            cstate.Solution[0] = 0.0;
-            FrequencySimulationStatistics.ComplexPoints++;
-        }
-
-        /// <summary>
-        /// Raises the <see cref="BeforeFrequencyLoad" /> event.
-        /// </summary>
-        /// <param name="args">The <see cref="LoadStateEventArgs"/> instance containing the event data.</param>
-        protected virtual void OnBeforeFrequencyLoad(LoadStateEventArgs args) => BeforeFrequencyLoad?.Invoke(this, args);
-
-        /// <summary>
-        /// Raises the <see cref="E:AfterFrequencyLoad" /> event.
-        /// </summary>
-        /// <param name="args">The <see cref="LoadStateEventArgs"/> instance containing the event data.</param>
-        protected virtual void OnAfterFrequencyLoad(LoadStateEventArgs args) => AfterFrequencyLoad?.Invoke(this, args);
-
-        /// <summary>
-        /// Initializes the ac parameters.
-        /// </summary>
-        protected void InitializeAcParameters()
-        {
-            RealState.UseDc = false;
-            Load();
-            for (var i = 0; i < _frequencyBehaviors.Count; i++)
+            finally
             {
-                // _frequencyBehaviors[i].Load(this);
-                _frequencyBehaviors[i].InitializeParameters();
+                Statistics.ComplexDecompositionTime.Stop();
             }
         }
 
-        /// <summary>
-        /// Loads the Y-matrix and right-hand side vector.
-        /// </summary>
-        protected void FrequencyLoad()
+        // Solve
+        Statistics.ComplexSolveTime.Start();
+        try
         {
-            var cstate = ComplexState;
+            solver.ForwardSubstitute(_state.Solution);
+            solver.BackwardSubstitute(_state.Solution);
+        }
+        finally
+        {
+            Statistics.ComplexSolveTime.Stop();
+        }
 
-            OnBeforeFrequencyLoad(_loadStateEventArgs);
-            FrequencySimulationStatistics.ComplexLoadTime.Start();
-            cstate.Solver.Clear();
+        // Update with the found solution
+        foreach (var behavior in _frequencyUpdateBehaviors)
+            behavior.Update();
+
+        // Reset values
+        _state.Solution[0] = 0.0;
+        Statistics.ComplexPoints++;
+    }
+
+    /// <summary>
+    /// Raises the <see cref="BeforeFrequencyLoad" /> event.
+    /// </summary>
+    /// <param name="args">The <see cref="LoadStateEventArgs"/> instance containing the event data.</param>
+    protected virtual void OnBeforeFrequencyLoad(LoadStateEventArgs args) => BeforeFrequencyLoad?.Invoke(this, args);
+
+    /// <summary>
+    /// Raises the <see cref="AfterFrequencyLoad" /> event.
+    /// </summary>
+    /// <param name="args">The <see cref="LoadStateEventArgs"/> instance containing the event data.</param>
+    protected virtual void OnAfterFrequencyLoad(LoadStateEventArgs args) => AfterFrequencyLoad?.Invoke(this, args);
+
+    /// <summary>
+    /// Initializes the small-signal parameters.
+    /// </summary>
+    protected void InitializeAcParameters()
+    {
+        // Some behaviors want to have the most up to date information from their biasing behavior
+        base.Statistics.LoadTime.Start();
+        try
+        {
+            Load();
+        }
+        finally
+        {
+            base.Statistics.LoadTime.Stop();
+        }
+
+        // Initialize the parameters
+        foreach (var behavior in _frequencyBehaviors)
+            behavior.InitializeParameters();
+    }
+
+    /// <summary>
+    /// Loads the Y-matrix and right hand side vector.
+    /// </summary>
+    /// <exception cref="SpiceSharpException">Thrown if a behavior cannot load the complex matrix and/or right hand side vector.</exception>
+    protected void FrequencyLoad()
+    {
+        OnBeforeFrequencyLoad(_loadStateEventArgs);
+
+        Statistics.ComplexLoadTime.Start();
+        try
+        {
+            _state.Solver.Reset();
             LoadFrequencyBehaviors();
-            FrequencySimulationStatistics.ComplexLoadTime.Reset();
-            OnAfterFrequencyLoad(_loadStateEventArgs);
+        }
+        finally
+        {
+            Statistics.ComplexLoadTime.Stop();
         }
 
-        /// <summary>
-        /// Loads the Y-matrix and right-hand side vector.
-        /// </summary>
-        protected virtual void LoadFrequencyBehaviors()
-        {
-            for (var i = 0; i < _frequencyBehaviors.Count; i++)
-                _frequencyBehaviors[i].Load();
-        }
+        OnAfterFrequencyLoad(_loadStateEventArgs);
+    }
+
+    /// <summary>
+    /// Loads the Y-matrix and right hand side vector.
+    /// </summary>
+    /// <exception cref="SpiceSharpException">Thrown if a behavior cannot load the complex matrix and/or right hand side vector.</exception>
+    protected virtual void LoadFrequencyBehaviors()
+    {
+        foreach (var behavior in _frequencyBehaviors)
+            behavior.Load();
     }
 }

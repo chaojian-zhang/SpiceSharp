@@ -1,35 +1,38 @@
-﻿namespace SpiceSharp.Simulations
+﻿using System;
+using System.Collections.Generic;
+
+namespace SpiceSharp.Simulations;
+
+/// <summary>
+/// Class that implements the operating point analysis.
+/// </summary>
+/// <seealso cref="BiasingSimulation" />
+public class OP : BiasingSimulation
 {
     /// <summary>
-    /// Class that implements the operating point analysis.
+    /// The constant returned when exporting the operating point.
     /// </summary>
-    /// <seealso cref="BaseSimulation" />
-    public class OP : BaseSimulation
+    public const int ExportOperatingPoint = 0x01;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="OP"/> class.
+    /// </summary>
+    /// <param name="name">The name of the simulation.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="name"/> is <c>null</c>.</exception>
+    public OP(string name)
+        : base(name)
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OP"/> class.
-        /// </summary>
-        /// <param name="name">The identifier of the simulation.</param>
-        public OP(string name) : base(name)
-        {
-        }
+    }
 
-        /// <summary>
-        /// Executes the simulation.
-        /// </summary>
-        protected override void Execute()
-        {
-            base.Execute();
+    /// <inheritdoc/>
+    protected override IEnumerable<int> Execute(int mask = Exports)
+    {
+        foreach (int exportType in base.Execute(mask))
+            yield return exportType;
 
-            // Setup the state
-            var state = RealState;
-            state.UseIc = false; // UseIC is only used in transient simulations
-            state.UseDc = true;
+        Op(BiasingParameters.DcMaxIterations);
 
-            Op(DcMaxIterations);
-
-            var exportargs = new ExportDataEventArgs(this);
-            OnExport(exportargs);
-        }
+        if ((mask & ExportOperatingPoint) != 0)
+            yield return ExportOperatingPoint;
     }
 }

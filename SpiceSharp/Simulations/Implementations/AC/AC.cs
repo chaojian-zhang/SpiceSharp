@@ -1,94 +1,91 @@
-﻿using SpiceSharp.Circuits;
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Numerics;
 
-namespace SpiceSharp.Simulations
+namespace SpiceSharp.Simulations;
+
+/// <summary>
+/// Class that implements a frequency-domain analysis (AC analysis).
+/// </summary>
+/// <seealso cref="FrequencySimulation" />
+public class AC : FrequencySimulation
 {
     /// <summary>
-    /// Class that implements a frequency-domain analysis (AC analysis).
+    /// The constant returned when exporting the operating point.
     /// </summary>
-    /// <seealso cref="SpiceSharp.Simulations.FrequencySimulation" />
-    public class AC : FrequencySimulation
+    public const int ExportOperatingPoint = 0x01;
+
+    /// <summary>
+    /// The constant returned when exporting the small signal point.
+    /// </summary>
+    public const int ExportSmallSignal = 0x02;
+
+    /// <summary>
+    /// Gets the current frequency point.
+    /// </summary>
+    public double Frequency => GetState<IComplexSimulationState>().Laplace.Imaginary / (2 * Math.PI);
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AC"/> class.
+    /// </summary>
+    /// <param name="name">The name of the simulation.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="name"/> is <c>null</c>.</exception>
+    public AC(string name)
+        : base(name)
     {
-        private bool _keepOpInfo;
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="AC"/> class.
-        /// </summary>
-        /// <param name="name">The identifier of the simulation.</param>
-        public AC(string name) : base(name)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AC"/> class.
+    /// </summary>
+    /// <param name="name">The name of the simulation.</param>
+    /// <param name="frequencySweep">The frequency points.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="name"/> is <c>null</c>.</exception>
+    public AC(string name, IEnumerable<double> frequencySweep)
+        : base(name, frequencySweep)
+    {
+    }
+
+    /// <inheritdoc/>
+    protected override IEnumerable<int> Execute(int mask)
+    {
+        // Execute base behavior
+        foreach (int exportType in base.Execute(mask))
+            yield return exportType;
+
+        var cstate = (ComplexSimulationState)GetState<IComplexSimulationState>();
+
+        // Calculate the operating point
+        cstate.Laplace = 0.0;
+        Op(BiasingParameters.DcMaxIterations);
+
+        // Load all in order to calculate the AC info for all devices
+        Statistics.ComplexTime.Start();
+        try
         {
-        }
+            InitializeAcParameters();
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="AC"/> class.
-        /// </summary>
-        /// <param name="name">The identifier of the simulation.</param>
-        /// <param name="frequencySweep">The frequency sweep.</param>
-        public AC(string name, Sweep<double> frequencySweep) : base(name, frequencySweep)
-        {
-        }
+            // Export operating point if requested
+            if ((mask & ExportOperatingPoint) != 0)
+                yield return ExportOperatingPoint;
 
-        /// <summary>
-        /// Set up the simulation.
-        /// </summary>
-        /// <param name="entities">The circuit that will be used.</param>
-        protected override void Setup(EntityCollection entities)
-        {
-            var config = Configurations.Get<FrequencyConfiguration>();
-            _keepOpInfo = config.KeepOpInfo;
-
-            base.Setup(entities);
-        }
-
-        /// <summary>
-        /// Executes the simulation.
-        /// </summary>
-        protected override void Execute()
-        {
-            // Execute base behavior
-            base.Execute();
-
-            var state = RealState;
-            var cstate = ComplexState;
-            
-            // Calculate the operating point
-            cstate.Laplace = 0.0;
-            state.UseIc = false;
-            state.UseDc = true;
-            Op(DcMaxIterations);
-
-            // Load all in order to calculate the AC info for all devices
-            FrequencySimulationStatistics.ComplexTime.Start();
-            try
+            // Sweep the frequency
+            foreach (double freq in FrequencyParameters.Frequencies)
             {
-                InitializeAcParameters();
+                // Calculate the current frequency
+                cstate.Laplace = new Complex(0.0, 2.0 * Math.PI * freq);
 
-                // Export operating point if requested
-                var exportargs = new ExportDataEventArgs(this);
-                if (_keepOpInfo)
-                    OnExport(exportargs);
+                // Solve
+                AcIterate();
 
-                // Sweep the frequency
-                foreach (var freq in FrequencySweep.Points)
-                {
-                    // Calculate the current frequency
-                    cstate.Laplace = new Complex(0.0, 2.0 * Math.PI * freq);
-
-                    // Solve
-                    AcIterate();
-
-                    // Export the timepoint
-                    OnExport(exportargs);
-                }
-
-                FrequencySimulationStatistics.ComplexTime.Stop();
+                // Export the timepoint
+                if ((mask & ExportSmallSignal) != 0)
+                    yield return ExportSmallSignal;
             }
-            catch (Exception)
-            {
-                FrequencySimulationStatistics.ComplexTime.Stop();
-                throw;
-            }
+        }
+        finally
+        {
+            Statistics.ComplexTime.Stop();
         }
     }
 }

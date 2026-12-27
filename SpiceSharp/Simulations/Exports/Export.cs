@@ -1,131 +1,92 @@
 ﻿using System;
 
-namespace SpiceSharp.Simulations
+namespace SpiceSharp.Simulations;
+
+/// <summary>
+/// A template for exporting data for a simulation.
+/// </summary>
+/// <typeparam name="T">The base value type.</typeparam>
+public abstract class Export<T> : IExport<T>
 {
+    private int _currentRun;
+    private Func<T> _extractor;
+    private ISimulation _simulation;
+
     /// <summary>
-    /// A template for exporting data for a simulation.
+    /// Returns true if the export is currently valid.
     /// </summary>
-    /// <typeparam name="T">The base value type.</typeparam>
-    public abstract class Export<T>
+    public bool IsValid
     {
-        /// <summary>
-        /// Returns true if the exporter is currently valid.
-        /// </summary>
-        public bool IsValid
+        get
         {
-            get
+            if (_extractor == null)
             {
-                if (Extractor == null)
-                    LazyLoad();
-                return Extractor != null;
-            }
-        }
-
-        /// <summary>
-        /// Gets or sets the extractor function.
-        /// </summary>
-        protected Func<T> Extractor { get; set; }
-
-        /// <summary>
-        /// Gets the simulation from which the data needs to be extracted.
-        /// </summary>
-        public Simulation Simulation
-        {
-            get => _simulation; 
-            set
-            {
-                if (_simulation != null)
+                if (_simulation.CurrentRun != _currentRun)
                 {
-                    _simulation.AfterSetup -= Initialize;
-                    _simulation.BeforeUnsetup -= Initialize;
-                    Extractor = null;
-                }
-                if (value != null && !IsValidSimulation(value))
-                    throw new ArgumentException("Invalid simulation");
-                _simulation = value;
-                if (_simulation != null)
-                {
-                    _simulation.AfterSetup += Initialize;
-                    _simulation.BeforeUnsetup += Finalize;
+                    _extractor = BuildExtractor(Simulation);
+                    _currentRun = _simulation.CurrentRun;
                 }
             }
-        }
-        private Simulation _simulation;
-
-        /// <summary>
-        /// Checks whether or not the simulation is a valid one
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        /// <returns></returns>
-        protected virtual bool IsValidSimulation(Simulation simulation) => true;
-
-        /// <summary>
-        /// Gets the current value from the simulation.
-        /// </summary>
-        /// <remarks>
-        /// This property will return a default if there is nothing to extract.
-        /// </remarks>
-        public T Value
-        {
-            get
-            {
-                if (Extractor == null)
-                {
-                    // Try initializing (lazy loading)
-                    LazyLoad();
-                    if (Extractor == null)
-                        return default;
-                }
-
-                return Extractor();
-            }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="Export{T}"/> class.
-        /// </summary>
-        /// <param name="simulation">The simulation.</param>
-        protected Export(Simulation simulation)
-        {
-            Simulation = simulation;
-        }
-
-        /// <summary>
-        /// Destroys the export.
-        /// </summary>
-        public virtual void Destroy()
-        {
-            Simulation = null;
-        }
-
-        /// <summary>
-        /// Load the export extractor if the simulation has already started.
-        /// </summary>
-        protected void LazyLoad()
-        {
-            if (_simulation == null)
-                return;
-
-            // If we're already too far, emulate a call from the simulation
-            if (Simulation.Status == Simulation.Statuses.Setup || Simulation.Status == Simulation.Statuses.Running)
-                Initialize(Simulation, EventArgs.Empty);
-        }
-
-        /// <summary>
-        /// Initializes the export.
-        /// </summary>
-        /// <param name="sender">The object (simulation) sending the event.</param>
-        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
-        protected abstract void Initialize(object sender, EventArgs e);
-
-        /// <summary>
-        /// Finalizes the export.
-        /// </summary>
-        /// <param name="sender">The object (simulation) sending the event.</param>
-        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
-        protected virtual void Finalize(object sender, EventArgs e)
-        {
-            Extractor = null;
+            return _extractor != null;
         }
     }
+
+    /// <inheritdoc />
+    public ISimulation Simulation
+    {
+        get => _simulation;
+        set
+        {
+            _simulation = value;
+            _extractor = null;
+            _currentRun = -1;
+        }
+    }
+
+    /// <summary>
+    /// Gets the current value from the simulation.
+    /// </summary>
+    /// <remarks>
+    /// This property will return a default if there is nothing to extract.
+    /// </remarks>
+    public T Value
+    {
+        get
+        {
+            if (_simulation.CurrentRun < 0)
+            {
+                _extractor = null;
+                return default(T); // The simulation hasn't started
+            }
+
+            if (_simulation.CurrentRun != _currentRun)
+            {
+                _extractor = BuildExtractor(Simulation);
+                _currentRun = _simulation.CurrentRun;
+            }
+
+            // The simulation has started, and we have already 
+            if (_extractor is null)
+                return default(T);
+            return _extractor();
+        }
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="Export{T}"/>.
+    /// </summary>
+    /// <param name="simulation">The simulation.</param>
+    protected Export(ISimulation simulation)
+    {
+        _simulation = simulation;
+        _extractor = null;
+        _currentRun = -1;
+    }
+
+    /// <summary>
+    /// Builds the extractor for the given simulation.
+    /// </summary>
+    /// <param name="simulation">The simulation.</param>
+    /// <returns>The extractor.</returns>
+    protected abstract Func<T> BuildExtractor(ISimulation simulation);
 }

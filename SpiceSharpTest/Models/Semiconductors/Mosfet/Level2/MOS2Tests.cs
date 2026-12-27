@@ -1,63 +1,64 @@
-﻿using System.Numerics;
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using SpiceSharp;
 using SpiceSharp.Components;
 using SpiceSharp.Simulations;
+using System;
+using System.Numerics;
 
-namespace SpiceSharpTest.Models
+namespace SpiceSharpTest.Models;
+
+/// <summary>
+/// Taken from https://ecee.colorado.edu/~bart/book/book/chapter7/ch7_5.htm
+/// .MODEL NFET NMOS (LEVEL=2 L=1u W=1u VTO=-1.44 KP=8.64E-6 NSUB = 1E17 TOX = 20n)
+/// </summary>
+[TestFixture]
+public class MOS2Tests : Framework
 {
-    /// <summary>
-    /// Taken from https://ecee.colorado.edu/~bart/book/book/chapter7/ch7_5.htm
-    /// .MODEL NFET NMOS (LEVEL=2 L=1u W=1u VTO=-1.44 KP=8.64E-6 NSUB = 1E17 TOX = 20n)
-    /// </summary>
-    [TestFixture]
-    public class MOS2Tests : Framework
+    private Mosfet2 CreateMOS2(string name, string d, string g, string s, string b, string model)
     {
-        private Mosfet2 CreateMOS2(string name, string d, string g, string s, string b, string model)
-        {
-            // Create transistor
-            var mos = new Mosfet2(name) {Model = model};
-            mos.Connect(d, g, s, b);
-            return mos;
-        }
+        // Create transistor
+        var mos = new Mosfet2(name) { Model = model };
+        mos.Connect(d, g, s, b);
+        return mos;
+    }
 
-        private Mosfet2Model CreateMOS2Model(string name, string parameters)
-        {
-            var model = new Mosfet2Model(name);
-            ApplyParameters(model, parameters);
-            return model;
-        }
+    private Mosfet2Model CreateMOS2Model(string name, string parameters)
+    {
+        var model = new Mosfet2Model(name);
+        ApplyParameters(model, parameters);
+        return model;
+    }
 
-        [Test]
-        public void When_MOS2DC_Expect_Spice3f5Reference()
-        {
-            /*
-             * MOS2 shunted by voltage sources
-             * Current is expected to match the reference. Reference is simulated by Spice 3f5.
-             */
-            // Create circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", 0.0),
-                new VoltageSource("V2", "out", "0", 0.0),
-                CreateMOS2("M1", "out", "in", "0", "0", "NFET")
-                    .SetParameter("l", 6e-6)
-                    .SetParameter("w", 1e-6),
-                CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
-            );
+    [Test]
+    public void When_SimpleDC_Expect_Spice3f5Reference()
+    {
+        /*
+         * MOS2 shunted by voltage sources
+         * Current is expected to match the reference. Reference is simulated by Spice 3f5.
+         */
+        // Create circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "out", "0", 0.0),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
+        );
 
-            // Create simulation
-            var dc = new DC("dc", new[] {
-                new SweepConfiguration("V2", 0, 3.3, 0.3),
-                new SweepConfiguration("V1", 0, 3.3, 0.3)
-            });
+        // Create simulation
+        var dc = new DC("dc", [
+            new ParameterSweep("V2", new LinearSweep(0, 3.3, 0.3)),
+            new ParameterSweep("V1", new LinearSweep(0, 3.3, 0.3))
+        ]);
 
-            // Create exports
-            Export<double>[] exports = { new RealPropertyExport(dc, "V2", "i") };
+        // Create exports
+        IExport<double>[] exports = [new RealPropertyExport(dc, "V2", "i")];
 
-            // Create references
-            var references = new double[1][];
-            references[0] = new[]
-            {
+        // Create references
+        double[][] references =
+        [
+            [
                 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00,
                 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00,
                 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00, 0.000000000000000e+00,
@@ -94,105 +95,106 @@ namespace SpiceSharpTest.Models
                 -1.019512094513571e-06, -1.500360390171152e-06, -2.077357913157599e-06, -2.751670684538682e-06,
                 -3.524323247900116e-06, -4.396224548237776e-06, -5.368188911914150e-06, -6.440953329762988e-06,
                 -7.615191814315274e-06, -8.891527316636293e-06, -1.027054150786247e-05, -1.171578914356212e-05
-            };
+            ],
+        ];
 
-            // Run test
-            AnalyzeDC(dc, ckt, exports, references);
-            DestroyExports(exports);
-        }
+        // Run test
+        AnalyzeDC(dc, ckt, exports, references);
+        DestroyExports(exports);
+    }
 
-        [Test]
-        public void When_MOS2CommonSourceAmplifierSmallSignal_Expect_Spice3f5Reference()
-        {
-            /*
-             * MOS2 amplifier biased as a diode-connected transistor, AC coupled
-             * Current is expected to match the reference. Reference is simulated by Spice 3f5.
-             */
-            // Create circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", 0.0)
-                    .SetParameter("acmag", 1.0),
-                new VoltageSource("V2", "vdd", "0", 5.0),
-                new Resistor("R1", "vdd", "out", 10e3),
-                new Resistor("R2", "out", "g", 10e3),
-                new Capacitor("C1", "in", "g", 1e-6),
-                CreateMOS2("M1", "out", "g", "0", "0", "NFET")
-                    .SetParameter("l", 6e-6)
-                    .SetParameter("w", 1e-6),
-                CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
-                );
+    [Test]
+    public void When_CommonSourceAmplifierSmallSignal_Expect_Spice3f5Reference()
+    {
+        /*
+         * MOS2 amplifier biased as a diode-connected transistor, AC coupled
+         * Current is expected to match the reference. Reference is simulated by Spice 3f5.
+         */
+        // Create circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0)
+                .SetParameter("acmag", 1.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("C1", "in", "g", 1e-6),
+            CreateMOS2("M1", "out", "g", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
+            );
 
-            // Create simulation
-            var ac = new AC("ac", new DecadeSweep(10, 10e9, 5));
+        // Create simulation
+        var ac = new AC("ac", new DecadeSweep(10, 10e9, 5));
 
-            // Create exports
-            Export<Complex>[] exports = { new ComplexVoltageExport(ac, "out") };
+        // Create exports
+        IExport<Complex>[] exports = [new ComplexVoltageExport(ac, "out")];
 
-            // Create references
-            double[] riref =
-            {
-                2.701114568959397e-01, 2.297592026993491e-01, 3.614367501477384e-01, 1.939823511070750e-01,
-                4.176532699259306e-01, 1.414313855763639e-01, 4.452214249772693e-01, 9.512747415960789e-02,
-                4.572366767698547e-01, 6.164118367404970e-02, 4.622024752123699e-01, 3.931535278467341e-02,
-                4.642095432402752e-01, 2.491402951340239e-02, 4.650134308270042e-01, 1.574691222820917e-02,
-                4.653342396231024e-01, 9.942484429536930e-03, 4.654620791267926e-01, 6.275007008504113e-03,
-                4.655129925001772e-01, 3.959694832353351e-03, 4.655332645790356e-01, 2.498507336198679e-03,
-                4.655413355303657e-01, 1.576478884956591e-03, 4.655445487118463e-01, 9.946977962705516e-04,
-                4.655458279147781e-01, 6.276136046196179e-04, 4.655463371765942e-01, 3.959978465130569e-04,
-                4.655465399176849e-01, 2.498578584664746e-04, 4.655466206304160e-01, 1.576496782075489e-04,
-                4.655466527627409e-01, 9.947022918549027e-05, 4.655466655548509e-01, 6.276147338624847e-05,
-                4.655466706474820e-01, 3.959981301663537e-05, 4.655466726748949e-01, 2.498579297169927e-05,
-                4.655466734820225e-01, 1.576496961048729e-05, 4.655466738033459e-01, 9.947023368109509e-06,
-                4.655466739312669e-01, 6.276147451549338e-06, 4.655466739821933e-01, 3.959981330028886e-06,
-                4.655466740024674e-01, 2.498579304294980e-06, 4.655466740105386e-01, 1.576496962838461e-06,
-                4.655466740137518e-01, 9.947023372605108e-07, 4.655466740150311e-01, 6.276147452678582e-07,
-                4.655466740155403e-01, 3.959981330312538e-07, 4.655466740157432e-01, 2.498579304366230e-07,
-                4.655466740158237e-01, 1.576496962856358e-07, 4.655466740158559e-01, 9.947023372650060e-08,
-                4.655466740158686e-01, 6.276147452689869e-08, 4.655466740158738e-01, 3.959981330315371e-08,
-                4.655466740158758e-01, 2.498579304366941e-08, 4.655466740158766e-01, 1.576496962856536e-08,
-                4.655466740158769e-01, 9.947023372650503e-09, 4.655466740158770e-01, 6.276147452689979e-09,
-                4.655466740158772e-01, 3.959981330315399e-09, 4.655466740158772e-01, 2.498579304366946e-09,
-                4.655466740158771e-01, 1.576496962856537e-09, 4.655466740158772e-01, 9.947023372650507e-10,
-                4.655466740158772e-01, 6.276147452689978e-10, 4.655466740158771e-01, 3.959981330315396e-10
-            };
-            var references = new Complex[1][];
-            references[0] = new Complex[riref.Length / 2];
-            for (var i = 0; i < riref.Length; i += 2)
-                references[0][i / 2] = new Complex(riref[i], riref[i + 1]);
+        // Create references
+        double[] riref =
+        [
+            2.701114568959397e-01, 2.297592026993491e-01, 3.614367501477384e-01, 1.939823511070750e-01,
+            4.176532699259306e-01, 1.414313855763639e-01, 4.452214249772693e-01, 9.512747415960789e-02,
+            4.572366767698547e-01, 6.164118367404970e-02, 4.622024752123699e-01, 3.931535278467341e-02,
+            4.642095432402752e-01, 2.491402951340239e-02, 4.650134308270042e-01, 1.574691222820917e-02,
+            4.653342396231024e-01, 9.942484429536930e-03, 4.654620791267926e-01, 6.275007008504113e-03,
+            4.655129925001772e-01, 3.959694832353351e-03, 4.655332645790356e-01, 2.498507336198679e-03,
+            4.655413355303657e-01, 1.576478884956591e-03, 4.655445487118463e-01, 9.946977962705516e-04,
+            4.655458279147781e-01, 6.276136046196179e-04, 4.655463371765942e-01, 3.959978465130569e-04,
+            4.655465399176849e-01, 2.498578584664746e-04, 4.655466206304160e-01, 1.576496782075489e-04,
+            4.655466527627409e-01, 9.947022918549027e-05, 4.655466655548509e-01, 6.276147338624847e-05,
+            4.655466706474820e-01, 3.959981301663537e-05, 4.655466726748949e-01, 2.498579297169927e-05,
+            4.655466734820225e-01, 1.576496961048729e-05, 4.655466738033459e-01, 9.947023368109509e-06,
+            4.655466739312669e-01, 6.276147451549338e-06, 4.655466739821933e-01, 3.959981330028886e-06,
+            4.655466740024674e-01, 2.498579304294980e-06, 4.655466740105386e-01, 1.576496962838461e-06,
+            4.655466740137518e-01, 9.947023372605108e-07, 4.655466740150311e-01, 6.276147452678582e-07,
+            4.655466740155403e-01, 3.959981330312538e-07, 4.655466740157432e-01, 2.498579304366230e-07,
+            4.655466740158237e-01, 1.576496962856358e-07, 4.655466740158559e-01, 9.947023372650060e-08,
+            4.655466740158686e-01, 6.276147452689869e-08, 4.655466740158738e-01, 3.959981330315371e-08,
+            4.655466740158758e-01, 2.498579304366941e-08, 4.655466740158766e-01, 1.576496962856536e-08,
+            4.655466740158769e-01, 9.947023372650503e-09, 4.655466740158770e-01, 6.276147452689979e-09,
+            4.655466740158772e-01, 3.959981330315399e-09, 4.655466740158772e-01, 2.498579304366946e-09,
+            4.655466740158771e-01, 1.576496962856537e-09, 4.655466740158772e-01, 9.947023372650507e-10,
+            4.655466740158772e-01, 6.276147452689978e-10, 4.655466740158771e-01, 3.959981330315396e-10
+        ];
+        var references = new Complex[1][];
+        references[0] = new Complex[riref.Length / 2];
+        for (int i = 0; i < riref.Length; i += 2)
+            references[0][i / 2] = new Complex(riref[i], riref[i + 1]);
 
-            // Run test
-            AnalyzeAC(ac, ckt, exports, references);
-            DestroyExports(exports);
-        }
+        // Run test
+        AnalyzeAC(ac, ckt, exports, references);
+        DestroyExports(exports);
+    }
 
-        [Test]
-        public void When_MOS2SwitchTransient_Expect_Spice3f5Reference()
-        {
-            /*
-             * Simple MOS switch
-             * The output voltage is expected to match the reference. Reference as simulated by Spice 3f5.
-             */
-            // Build circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
-                new VoltageSource("Vsupply", "vdd", "0", 3.3),
-                new Resistor("R1", "out", "vdd", 100e3),
-                CreateMOS2("M1", "out", "in", "0", "0", "NFET")
-                    .SetParameter("w", 1e-6)
-                    .SetParameter("l", 6e-6),
-                CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
-                );
+    [Test]
+    public void When_SwitchTransient_Expect_Spice3f5Reference()
+    {
+        /*
+         * Simple MOS switch
+         * The output voltage is expected to match the reference. Reference as simulated by Spice 3f5.
+         */
+        // Build circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupply", "vdd", "0", 3.3),
+            new Resistor("R1", "out", "vdd", 100e3),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("w", 1e-6)
+                .SetParameter("l", 6e-6),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
+            );
 
-            // Create simulation
-            var tran = new Transient("tran", 1e-9, 10e-6);
+        // Create simulation
+        var tran = new Transient("tran", 1e-9, 10e-6);
 
-            // Create exports
-            Export<double>[] exports = { new GenericExport<double>(tran, () => tran.Method.Time), new RealVoltageExport(tran, "out") };
+        // Create exports
+        IExport<double>[] exports = [new GenericExport<double>(tran, () => tran.GetState<IIntegrationMethod>().Time), new RealVoltageExport(tran, "out")];
 
-            // Create references
-            var references = new double[2][];
-            references[0] = new[]
-            {
+        // Create references
+        double[][] references =
+        [
+            [
                 0.000000000000000e+00, 1.000000000000000e-11, 2.000000000000000e-11, 4.000000000000000e-11,
                 8.000000000000001e-11, 1.600000000000000e-10, 3.200000000000000e-10, 6.400000000000001e-10,
                 1.280000000000000e-09, 2.560000000000000e-09, 5.120000000000001e-09, 1.024000000000000e-08,
@@ -226,9 +228,8 @@ namespace SpiceSharpTest.Models
                 8.825374730429000e-06, 9.000999999999999e-06, 9.020999999999999e-06, 9.060999999999998e-06,
                 9.140999999999998e-06, 9.300999999999998e-06, 9.500999999999998e-06, 9.520999999999997e-06,
                 9.560999999999997e-06, 9.640999999999996e-06, 9.800999999999996e-06, 9.999999999999999e-06
-            };
-            references[1] = new[]
-            {
+            ],
+            [
                 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00,
                 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00,
                 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00,
@@ -262,36 +263,34 @@ namespace SpiceSharpTest.Models
                 1.898121508020025e+00, 1.898161777543783e+00, 1.924482579560162e+00, 1.985322321439618e+00,
                 2.121613755164425e+00, 2.474985118851233e+00, 3.000536619998073e+00, 3.000419418896398e+00,
                 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00, 3.000419418896398e+00
-            };
+            ],
+        ];
 
-            // Run test
-            AnalyzeTransient(tran, ckt, exports, references);
-            DestroyExports(exports);
-        }
+        // Run test
+        AnalyzeTransient(tran, ckt, exports, references);
+        DestroyExports(exports);
+    }
 
-        [Test]
-        public void When_MOS2CommonSourceAmplifierNoise_Expect_Spice3f5Reference()
-        {
-            // Create circuit
-            var ckt = new Circuit(
-                new VoltageSource("V1", "in", "0", 0.0)
-                    .SetParameter("acmag", 1.0),
-                new VoltageSource("V2", "vdd", "0", 5.0),
-                new Resistor("R1", "vdd", "out", 10e3),
-                new Resistor("R2", "out", "g", 10e3),
-                new Capacitor("C1", "in", "g", 1e-6),
-                CreateMOS2("M1", "out", "g", "0", "0", "NFET")
-                    .SetParameter("l", 6e-6)
-                    .SetParameter("w", 1e-6),
-                CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9 KF = 0.5e-25")
-                );
+    [Test]
+    public void When_CommonSourceAmplifierNoise_Expect_Spice3f5Reference()
+    {
+        // Create circuit
+        var ckt = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("C1", "in", "g", 1e-6),
+            CreateMOS2("M1", "out", "g", "0", "0", "NFET").SetParameter("l", 6e-6).SetParameter("w", 1e-6),
+            CreateMOS2Model("NFET", "VTO=-1.44 KP=8.64E-6 NSUB=1e17 TOX=20e-9 KF=0.5e-25")
+            );
 
-            // Create simulation, exports and references
-            var noise = new Noise("noise", "out", "V1", new DecadeSweep(10, 10e9, 10));
-            Export<double>[] exports = { new InputNoiseDensityExport(noise), new OutputNoiseDensityExport(noise) };
-            var references = new double[2][];
-            references[0] = new[]
-            {
+        // Create simulation, exports and references
+        var noise = new Noise("noise", "V1", "out", new DecadeSweep(10, 10e9, 10));
+        IExport<double>[] exports = [new InputNoiseDensityExport(noise), new OutputNoiseDensityExport(noise)];
+        double[][] references =
+        [
+            [
                 2.362277630616173e-06, 1.379945267414784e-06, 8.473007758572772e-07, 5.483251555734933e-07,
                 3.730472062832258e-07, 2.649962499739830e-07, 1.947939731585481e-07, 1.468616981231575e-07,
                 1.127127241713318e-07, 8.755438258118984e-08, 6.855631329051349e-08, 5.395973684199731e-08,
@@ -315,9 +314,8 @@ namespace SpiceSharpTest.Models
                 7.077220478956046e-15, 5.702044308892841e-15, 4.609703049291635e-15, 3.742025544836112e-15,
                 3.052804804411985e-15, 2.505337310335527e-15, 2.070468422196848e-15, 1.725039785945140e-15,
                 1.450656067088105e-15, 1.232705332051313e-15, 1.059580909432678e-15
-            };
-            references[1] = new[]
-            {
+            ],
+            [
                 2.970552105465777e-07, 2.053392001294538e-07, 1.425716401150457e-07, 1.005637052541777e-07,
                 7.253421438447867e-08, 5.355847444717597e-08, 4.037521102279383e-08, 3.093870755193646e-08,
                 2.399259594639712e-08, 1.876085041593681e-08, 1.475173003376309e-08, 1.164174697973875e-08,
@@ -341,11 +339,160 @@ namespace SpiceSharpTest.Models
                 1.533872241556531e-15, 1.235825210129142e-15, 9.990780377906112e-16, 8.110230743109810e-16,
                 6.616457071390669e-16, 5.429910467656397e-16, 4.487402998494061e-16, 3.738742704299892e-16,
                 3.144060694404477e-16, 2.671687983261964e-16, 2.296469001488209e-16
-            };
+            ],
+        ];
 
-            // Run test
-            AnalyzeNoise(noise, ckt, exports, references);
-            DestroyExports(exports);
+        // Run test
+        AnalyzeNoise(noise, ckt, exports, references);
+        DestroyExports(exports);
+    }
+
+    [Test]
+    public void When_ParallelMultiplier_Expect_Reference()
+    {
+        // Create circuit
+        var ckt_ref = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("Vsupply", "vdd", "0", 5),
+            new Resistor("R1", "out", "vdd", 1.0e3),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2("M2", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9"));
+        var ckt_act = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("Vsupply", "vdd", "0", 5),
+            new Resistor("R1", "out", "vdd", 1.0e3),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6)
+                .SetParameter("m", 2.0),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9"));
+
+        // Create simulation
+        var dc = new DC("dc", "V1", 0.0, 5.0, 0.1);
+        dc.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var exports = new[] { new RealVoltageExport(dc, "out") };
+        Compare(dc, ckt_ref, ckt_act, exports);
+        DestroyExports(exports);
+    }
+
+    [Test]
+    public void When_ParallelMultiplierTransient_Expect_Reference()
+    {
+        // Create circuit
+        // WARNING: We simulate both possibilities together, because the
+        // timestep varies if we split them due to different timestep truncation.
+        var ckt = new Circuit(
+            new VoltageSource("V1r", "inr", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupplyr", "vddr", "0", 5),
+            new Resistor("R1r", "outr", "vddr", 1.0e3),
+            CreateMOS2("M1r", "outr", "inr", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2("M2r", "outr", "inr", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            
+            new VoltageSource("V1a", "ina", "0", new Pulse(1, 5, 1e-6, 1e-9, 0.5e-6, 2e-6, 6e-6)),
+            new VoltageSource("Vsupplya", "vdda", "0", 5),
+            new Resistor("R1a", "outa", "vdda", 1.0e3),
+            CreateMOS2("M1a", "outa", "ina", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6)
+                .SetParameter("m", 2.0),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9")
+            );
+
+        // Create simulation
+        var tran = new Transient("tran", 1e-9, 10e-6);
+        tran.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var v_ref = new RealVoltageExport(tran, "outr");
+        var v_act = new RealVoltageExport(tran, "outa");
+
+        foreach (int _ in tran.Run(ckt, Transient.ExportTransient))
+        {
+            double tol = Math.Max(Math.Abs(v_ref.Value), Math.Abs(v_act.Value)) * CompareRelTol + CompareAbsTol;
+            Assert.That(v_act.Value, Is.EqualTo(v_ref.Value).Within(tol));
         }
+    }
+
+    [Test]
+    public void When_ParallelMultiplierNoise_Expect_Reference()
+    {
+        // Create circuit
+        var ckt_ref = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2("M2", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9"));
+        var ckt_act = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10e3),
+            new Resistor("R2", "out", "g", 10e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6)
+                .SetParameter("m", 2.0),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9"));
+
+        // Create simulation, exports and references
+        var noise = new Noise("noise", "V1", "out", new DecadeSweep(10, 10e9, 10));
+        noise.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var exports = new IExport<double>[] { new InputNoiseDensityExport(noise), new OutputNoiseDensityExport(noise) };
+        Compare(noise, ckt_ref, ckt_act, exports);
+        DestroyExports(exports);
+    }
+
+    [Test]
+    public void When_ParallelMultiplierAC_Expect_Reference()
+    {
+        // Build circuit
+        var ckt_ref = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0)
+                .SetParameter("acmag", 1.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10.0e3),
+            new Resistor("R2", "out", "g", 10.0e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2("M2", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9"));
+        var ckt_act = new Circuit(
+            new VoltageSource("V1", "in", "0", 0.0)
+                .SetParameter("acmag", 1.0),
+            new VoltageSource("V2", "vdd", "0", 5.0),
+            new Resistor("R1", "vdd", "out", 10.0e3),
+            new Resistor("R2", "out", "g", 10.0e3),
+            new Capacitor("Cin", "in", "g", 1e-6),
+            CreateMOS2("M1", "out", "in", "0", "0", "NFET")
+                .SetParameter("l", 6e-6)
+                .SetParameter("w", 1e-6)
+                .SetParameter("m", 2.0),
+            CreateMOS2Model("NFET", "VTO = -1.44 KP = 8.64E-6 NSUB = 1e17 TOX = 20e-9"));
+
+        // Create simulation
+        var ac = new AC("ac", new DecadeSweep(10, 10e9, 5));
+        ac.BiasingParameters.Gmin = 0.0; // May interfere with comparison
+        var exports = new[] { new ComplexVoltageExport(ac, "out") };
+        Compare(ac, ckt_ref, ckt_act, exports);
+        DestroyExports(exports);
     }
 }

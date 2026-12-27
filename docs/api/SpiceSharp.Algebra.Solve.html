@@ -1,17 +1,15 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <!--[if IE]><![endif]-->
 <html>
-  
+
   <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-    <title>Namespace SpiceSharp.Algebra.Solve
-   </title>
+    <title>Namespace SpiceSharp.Algebra.Solve </title>
     <meta name="viewport" content="width=device-width">
-    <meta name="title" content="Namespace SpiceSharp.Algebra.Solve
-   ">
-    <meta name="generator" content="docfx 2.44.0.0">
-    
+    <meta name="title" content="Namespace SpiceSharp.Algebra.Solve ">
+    <meta name="generator" content="docfx ">
+  
     <link rel="shortcut icon" href="../api/images/favicon.ico">
     <link rel="stylesheet" href="../styles/docfx.vendor.css">
     <link rel="stylesheet" href="../styles/docfx.css">
@@ -19,13 +17,14 @@
     <link href="https://fonts.googleapis.com/css?family=Roboto" rel="stylesheet"> 
     <meta property="docfx:navrel" content="../toc.html">
     <meta property="docfx:tocrel" content="toc.html">
-    
-    
-    
+    <script type="text/javascript" async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.7/MathJax.js?config=TeX-MML-AM_CHTML"></script>
+  
+  
+  
   </head>  <body data-spy="scroll" data-target="#affix" data-offset="120">
     <div id="wrapper">
       <header>
-        
+
         <nav id="autocollapse" class="navbar navbar-inverse ng-scope" role="navigation">
           <div class="container">
             <div class="navbar-header">
@@ -35,7 +34,7 @@
                 <span class="icon-bar"></span>
                 <span class="icon-bar"></span>
               </button>
-              
+
               <a class="navbar-brand" href="../index.html">
                 <img id="logo" class="svg" src="../api/images/favicon.svg" alt="">
               </a>
@@ -49,7 +48,7 @@
             </div>
           </div>
         </nav>
-        
+
         <div class="subnav navbar navbar-default">
           <div class="container hide-when-search" id="breadcrumb">
             <ul class="breadcrumb">
@@ -59,7 +58,7 @@
         </div>
       </header>
       <div role="main" class="container body-content hide-when-search">
-        
+
         <div class="sidenav hide-when-search">
           <a class="btn toc-toggle collapse" data-toggle="collapse" href="#sidetoggle" aria-expanded="false" aria-controls="sidetoggle">Show / Hide Table of Contents</a>
           <div class="sidetoggle collapse" id="sidetoggle">
@@ -69,14 +68,63 @@
         <div class="article row grid-right">
           <div class="col-md-10">
             <article class="content wrap" id="_content" data-uid="SpiceSharp.Algebra.Solve">
-  
-  <h1 id="SpiceSharp_Algebra_Solve" data-uid="SpiceSharp.Algebra.Solve" class="text-break">Namespace SpiceSharp.Algebra.Solve
-  </h1>
+
+  <h1 id="SpiceSharp_Algebra_Solve" data-uid="SpiceSharp.Algebra.Solve" class="text-break">Namespace SpiceSharp.Algebra.Solve</h1>
   <div class="markdown level0 summary"></div>
   <div class="markdown level0 conceptual"></div>
   <div class="markdown level0 remarks"></div>
-    <h3 id="classes">Classes
-  </h3>
+    <h3 id="classes">
+Classes
+</h3>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.ApproximateMinimumDegree.html">ApproximateMinimumDegree</a></h4>
+      <section><p>Computes a fill-reducing ordering using the approximate minimum degree algorithm of
+Amestoy, Davis and Duff. This is the ordering KLU uses by default for the diagonal
+blocks it has to factor.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.AutomaticSolver-1.html">AutomaticSolver&lt;T&gt;</a></h4>
+      <section><p>A solver that chooses between other solvers by looking at the number of equations. The
+choice is made when the equations are factored for the first time, because the size isn't
+known before that.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.BlockTriangularForm.html">BlockTriangularForm</a></h4>
+      <section><p>Permutes a sparse matrix to block upper triangular form. Circuit matrices very often
+fall apart into many small blocks this way, which is where most of the advantage of
+KLU over a general sparse solver comes from: only the diagonal blocks ever have to be
+factored, and everything above them is handled by a substitution.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.ColumnApproximateMinimumDegree.html">ColumnApproximateMinimumDegree</a></h4>
+      <section><p>Computes a fill-reducing column ordering using the column approximate minimum degree
+algorithm of Davis, Gilbert, Larimore and Ng. Unlike
+<a class="xref" href="SpiceSharp.Algebra.Solve.ApproximateMinimumDegree.html">ApproximateMinimumDegree</a> it makes no assumption that the pattern is close
+to symmetric, which makes it the better choice when rows and columns are structured
+quite differently.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.DenseLUSolver-1.html">DenseLUSolver&lt;T&gt;</a></h4>
+      <section><p>An base class for dense linear systems that can be solved using LU decomposition.
+Pivoting is controlled by the</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.DenseLUSolver-1.ReorderedMatrix.html">DenseLUSolver&lt;T&gt;.ReorderedMatrix</a></h4>
+      <section><p>A matrix that keeps everything synchronized for our solver.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.DenseLUSolver-1.ReorderedVector.html">DenseLUSolver&lt;T&gt;.ReorderedVector</a></h4>
+      <section><p>A vector that keeps everything synchronized for our solver.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.KluParameters.html">KluParameters</a></h4>
+      <section><p>Parameters that control how a <a class="xref" href="SpiceSharp.Algebra.Solve.KluSolver-1.html">KluSolver&lt;T&gt;</a> orders and factors its matrix.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.KluSolver-1.html">KluSolver&lt;T&gt;</a></h4>
+      <section><p>A base class for sparse linear systems solved the way KLU solves them: the sparsity
+pattern is analysed once, up front, and every factorization after that reuses the
+resulting ordering. Circuit simulation factors the same pattern over and over with only
+the values changing, so paying for the analysis once and then only recomputing numbers is
+what makes this fast.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.KluSymbolic.html">KluSymbolic</a></h4>
+      <section><p>The result of analysing a sparsity pattern: how to permute the matrix so that it falls
+apart into diagonal blocks, and in what order to eliminate within each block. This
+depends only on which entries exist, not on their values, so it survives for as long as
+the pattern does and every subsequent factorization can reuse it.</p>
+</section>
       <h4><a class="xref" href="SpiceSharp.Algebra.Solve.Markowitz-1.html">Markowitz&lt;T&gt;</a></h4>
       <section><p>A search strategy based on methods outlined by Markowitz.</p>
 </section>
@@ -94,28 +142,82 @@
 used for implementing the strategy outlined by Markowitz.</p>
 </section>
       <h4><a class="xref" href="SpiceSharp.Algebra.Solve.MarkowitzSingleton-1.html">MarkowitzSingleton&lt;T&gt;</a></h4>
-      <section><p>Markowitz-count based strategy for finding a pivot. This strategy will search for 
+      <section><p>Markowitz-count based strategy for finding a pivot. This strategy will search for
 singletons (rows or columns with only one element), these can be found rather cheaply.</p>
 </section>
-      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.PivotStrategy-1.html">PivotStrategy&lt;T&gt;</a></h4>
-      <section><p>A pivot strategy used by a <a class="xref" href="SpiceSharp.Algebra.Solver-1.html">Solver&lt;T&gt;</a></p>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.MaximumTransversal.html">MaximumTransversal</a></h4>
+      <section><p>Finds a maximum transversal (a maximum matching between rows and columns) of a
+sparse matrix pattern. The result is the largest possible set of nonzero entries
+that share no row and no column, which is the first half of permuting a matrix to
+block triangular form.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.PivotingSolver-3.html">PivotingSolver&lt;M, V, T&gt;</a></h4>
+      <section><p>A standard implementation for pivoting solvers.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.SparseLUSolver-1.html">SparseLUSolver&lt;T&gt;</a></h4>
+      <section><p>A base class for sparse linear systems that can be solved using LU decomposition.
+Pivoting is controlled by the <a class="xref" href="SpiceSharp.Algebra.Solve.SparseLUSolver-1.html#SpiceSharp_Algebra_Solve_SparseLUSolver_1_Parameters">Parameters</a> property. The implementation
+is optimized for sparse matrices through the <a class="xref" href="SpiceSharp.Algebra.ISparseMatrix-1.html">ISparseMatrix&lt;T&gt;</a> interface.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.SparsePivotingSolver-1.html">SparsePivotingSolver&lt;T&gt;</a></h4>
+      <section><p>A base class for solvers that keep their equations in a sparse matrix and a sparse
+right hand side vector, and that are allowed to reorder them. It takes care of handing
+out element references, of translating between the indices the outside world uses and
+the ones the reordered system uses, and of exposing the system for preconditioning.
+How the system is actually factored is left to the derived class.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.SparsePivotingSolver-1.ReorderedMatrix.html">SparsePivotingSolver&lt;T&gt;.ReorderedMatrix</a></h4>
+      <section><p>A sparse matrix that keeps both the matrix and right hand side vector synchronized for our solver.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.SparsePivotingSolver-1.ReorderedVector.html">SparsePivotingSolver&lt;T&gt;.ReorderedVector</a></h4>
+      <section><p>A sparse vector that keeps both the matrix and right hand side vector synchronized for our solver.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.StronglyConnectedComponents.html">StronglyConnectedComponents</a></h4>
+      <section><p>Finds the strongly connected components of the directed graph that a sparse matrix
+describes once its nonzero diagonal has been established by a maximum transversal.
+The components are the diagonal blocks of the block triangular form.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.SymmetricPattern.html">SymmetricPattern</a></h4>
+      <section><p>The sparsity pattern of a matrix plus its transpose, with the diagonal left out.
+This is the undirected graph that a symmetric fill-reducing ordering works on.</p>
 </section>
       <h4><a class="xref" href="SpiceSharp.Algebra.Solve.Translation.html">Translation</a></h4>
       <section><p>This class can map external to internal indices and vice-versa.</p>
 </section>
+    <h3 id="structs">
+Structs
+</h3>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.Pivot-1.html">Pivot&lt;P&gt;</a></h4>
+      <section><p>Describes a pivot for reordering solvers.</p>
+</section>
+    <h3 id="enums">
+Enums
+</h3>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.KluOrdering.html">KluOrdering</a></h4>
+      <section><p>The fill-reducing ordering applied to each diagonal block.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.KluScaling.html">KluScaling</a></h4>
+      <section><p>How rows are scaled before the matrix is factored.</p>
+</section>
+      <h4><a class="xref" href="SpiceSharp.Algebra.Solve.PivotInfo.html">PivotInfo</a></h4>
+      <section><p>Kinds of pivots.</p>
+</section>
+
+
 </article>
           </div>
-          
+
           <div class="hidden-sm col-md-2" role="complementary">
             <div class="sideaffix">
               <nav class="bs-docs-sidebar hidden-print hidden-xs hidden-sm affix" id="affix">
-              <!-- <p><a class="back-to-top" href="#top">Back to top</a><p> -->
+                <h5>In this article</h5>
+                <div></div>
               </nav>
             </div>
           </div>
         </div>
       </div>
-      
+
       <footer>
         <div class="grad-bottom"></div>
         <div class="footer">
@@ -123,14 +225,14 @@ singletons (rows or columns with only one element), these can be found rather ch
             <span class="pull-right">
               <a href="#top">Back to top</a>
             </span>
-            
-            <span>Generated by <strong>DocFX</strong></span>
+      
+      <span>Generated by <strong>DocFX</strong></span>
           </div>
         </div>
       </footer>
     </div>
-    
-    <script type="text/javascript" src="../styles/docfx.vendor.js"></script>
+
+    <script type="text/javascript" src="../styles/docfx.vendor.min.js"></script>
     <script type="text/javascript" src="../styles/docfx.js"></script>
     <script type="text/javascript" src="../styles/main.js"></script>
   </body>

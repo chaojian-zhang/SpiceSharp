@@ -1,47 +1,103 @@
-﻿using SpiceSharp.Attributes;
+﻿using SpiceSharp.ParameterSets;
+using System;
+using System.Numerics;
+using SpiceSharp.Attributes;
 
-namespace SpiceSharp.Components.CommonBehaviors
+namespace SpiceSharp.Components.CommonBehaviors;
+
+/// <summary>
+/// Parameters that are common to an independent source.
+/// </summary>
+/// <seealso cref="ParameterSet"/>
+[GeneratedParameters]
+public partial class IndependentSourceParameters : ParameterSet<IndependentSourceParameters>
 {
     /// <summary>
-    /// Base parameters for an independent source.
+    /// The DC value of the source.
     /// </summary>
-    public class IndependentSourceParameters : ParameterSet
+    /// <value>
+    /// The DC value.
+    /// </value>
+    [ParameterName("dc"), ParameterInfo("D.C. source value")]
+    [Finite]
+    private GivenParameter<double> _dcValue;
+
+    /// <summary>
+    /// Gets or sets the waveform description.
+    /// </summary>
+    /// <value>
+    /// The waveform description.
+    /// </value>
+    [ParameterName("waveform"), ParameterInfo("The waveform")]
+    public IWaveformDescription Waveform { get; set; }
+
+    /// <summary>
+    /// Small-signal magnitude.
+    /// </summary>
+    /// <value>
+    /// The small-signal magnitude.
+    /// </value>
+    [ParameterName("acmag"), ParameterInfo("AC magnitude value")]
+    [Finite]
+    private double _acMagnitude;
+
+    /// <summary>
+    /// Small-signal phase.
+    /// </summary>
+    /// <value>
+    /// The small-signal phase.
+    /// </value>
+    [ParameterName("acphase"), ParameterInfo("AC phase value")]
+    [Finite]
+    private double _acPhase;
+
+    /// <summary>
+    /// Sets the small-signal parameters of the source.
+    /// </summary>
+    /// <param name="ac">Parameters.</param>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="ac"/> does not have 0-2 arguments.</exception>
+    [ParameterName("ac"), ParameterInfo("A.C. magnitude, phase vector")]
+    public void SetAc(double[] ac)
     {
-        /// <summary>
-        /// The time-dependent waveform of the source.
-        /// </summary>
-        [ParameterName("waveform"), ParameterInfo("The waveform object for this source")]
-        public Waveform Waveform { get; set; }
-
-        /// <summary>
-        /// The DC value of the source.
-        /// </summary>
-        [ParameterName("dc"), ParameterInfo("D.C. source value")]
-        public GivenParameter<double> DcValue { get; } = new GivenParameter<double>();
-
-        /// <summary>
-        /// Creates a new instance of the <see cref="IndependentSourceParameters"/> class.
-        /// </summary>
-        public IndependentSourceParameters()
+        ac = ac.ThrowIfNotLength(nameof(ac), 0, 2);
+        switch (ac.Length)
         {
+            case 2:
+                AcPhase = ac[1];
+                goto case 1;
+            case 1:
+                AcMagnitude = ac[0];
+                break;
+            case 0:
+                AcMagnitude = 0.0;
+                break;
         }
+    }
 
-        /// <summary>
-        /// Creates a new instance of the <see cref="IndependentSourceParameters"/> class.
-        /// </summary>
-        /// <param name="dc">DC value</param>
-        public IndependentSourceParameters(double dc)
-        {
-            DcValue.Value = dc;
-        }
+    /// <summary>
+    /// Gets the phasor represented by the amplitude and phase.
+    /// </summary>
+    /// <value>
+    /// The complex phasor.
+    /// </value>
+    public Complex Phasor { get; private set; }
 
-        /// <summary>
-        /// Creates a new instance of the <see cref="IndependentSourceParameters"/> class.
-        /// </summary>
-        /// <param name="waveform">Waveform</param>
-        public IndependentSourceParameters(Waveform waveform)
-        {
-            Waveform = waveform;
-        }
+    /// <summary>
+    /// Updates the phasor.
+    /// </summary>
+    public void UpdatePhasor()
+    {
+        double phase = AcPhase * Math.PI / 180.0;
+        Phasor = new Complex(
+            AcMagnitude * Math.Cos(phase),
+            AcMagnitude * Math.Sin(phase));
+    }
+
+    /// <inheritdoc/>
+    public override IndependentSourceParameters Clone()
+    {
+        var clone = base.Clone();
+        clone.Waveform = Waveform?.Clone();
+        return clone;
     }
 }
